@@ -14,6 +14,7 @@ export interface HistoryItem {
 export interface WatchSimulatorProps {
   activeTab: WatchTab;
   selectedIndex: number;
+  crownDebug: string;
   onSwitchTab: (tab: WatchTab) => void;
   onToggleSciMode: () => void;
   onCrownStep: (delta: number) => void;
@@ -67,6 +68,7 @@ function getResultFontSize(errorText: string, displayPreview: string): number {
 export const WatchSimulator: React.FC<WatchSimulatorProps> = ({
   activeTab,
   selectedIndex,
+  crownDebug,
   onSwitchTab,
   onToggleSciMode,
   onCrownStep,
@@ -248,7 +250,7 @@ export const WatchSimulator: React.FC<WatchSimulatorProps> = ({
               onPointerDown={handlePointerDown}
               onPointerUp={handlePointerUp}
               onWheel={handleCrownWheel}
-              className="relative w-[466px] h-[466px] rounded-full bg-[#000000] overflow-hidden flex flex-col items-center pt-[20px] touch-pan-y"
+              className="relative w-[466px] h-[466px] rounded-full bg-[#000000] overflow-hidden flex flex-col items-center pt-[10px] touch-pan-y"
               style={{ boxSizing: 'border-box' }}
             >
               {showSafeZone && (
@@ -279,12 +281,19 @@ export const WatchSimulator: React.FC<WatchSimulatorProps> = ({
                 </svg>
               )}
 
-              {/* TOP STATUS & PROMINENT Sci/log + OK BAR (y: 20..48, w: 214px) */}
-              <div className="w-[214px] h-[28px] flex flex-row justify-between items-center mb-[4px] shrink-0">
+              {/* Crown Debug Indicator (y: 10..25) */}
+              <div className="w-[140px] h-[15px] flex items-center justify-center mb-[2px] shrink-0">
+                <span className="font-mono text-[11px] font-bold text-[#64748b] leading-none">
+                  {crownDebug}
+                </span>
+              </div>
+
+              {/* TOP STATUS & PROMINENT Sci/log + OK BAR (y: 27..53, w: 214px) */}
+              <div className="w-[214px] h-[26px] flex flex-row justify-between items-center mb-[3px] shrink-0">
                 <button
                   type="button"
                   onClick={onToggleAngleMode}
-                  className="w-[56px] h-[26px] rounded-[13px] bg-[#161b26] hover:bg-[#1f2636] flex items-center justify-center cursor-pointer"
+                  className="w-[56px] h-[24px] rounded-[12px] bg-[#161b26] hover:bg-[#1f2636] flex items-center justify-center cursor-pointer"
                 >
                   <span className="font-mono text-[13px] font-bold text-[#38bdf8] leading-none">
                     {angleMode}
@@ -294,7 +303,7 @@ export const WatchSimulator: React.FC<WatchSimulatorProps> = ({
                 <button
                   type="button"
                   onClick={onToggleSciMode}
-                  className={`w-[88px] h-[26px] rounded-[13px] border flex items-center justify-center cursor-pointer transition-colors ${
+                  className={`w-[88px] h-[24px] rounded-[12px] border flex items-center justify-center cursor-pointer transition-colors ${
                     activeTab === 'sci'
                       ? 'bg-[#38bdf8] border-white text-black'
                       : 'bg-[#112433] border-[#38bdf8] text-[#38bdf8] hover:bg-[#18344a]'
@@ -309,7 +318,7 @@ export const WatchSimulator: React.FC<WatchSimulatorProps> = ({
                   type="button"
                   onClick={onConfirmSelected}
                   title={`Натисни избрания с короната бутон (${selectedLabel})`}
-                  className="w-[56px] h-[26px] rounded-[13px] bg-[#f59e0b] hover:bg-[#fbbf24] flex items-center justify-center cursor-pointer"
+                  className="w-[56px] h-[24px] rounded-[12px] bg-[#f59e0b] hover:bg-[#fbbf24] flex items-center justify-center cursor-pointer"
                 >
                   <span className="text-[13px] font-bold text-black leading-none">
                     OK
@@ -317,14 +326,14 @@ export const WatchSimulator: React.FC<WatchSimulatorProps> = ({
                 </button>
               </div>
 
-              {/* DISPLAY AREA: Tap anywhere here to press the Crown-selected button */}
+              {/* DISPLAY AREA: Tap anywhere here to input the Crown-selected button */}
               <button
                 type="button"
                 onClick={onConfirmSelected}
                 title={`Кликнете дисплея, за да натиснете избрания бутон: ${selectedLabel}`}
-                className="w-[344px] h-[76px] flex flex-col justify-end items-end px-[8px] mb-[6px] shrink-0 cursor-pointer rounded-lg hover:bg-white/[0.03] transition-colors text-right"
+                className="w-[344px] h-[72px] flex flex-col justify-end items-end px-[8px] mb-[5px] shrink-0 cursor-pointer rounded-lg hover:bg-white/[0.03] transition-colors text-right"
               >
-                <div className="w-[328px] h-[32px] flex flex-row items-center justify-between overflow-hidden">
+                <div className="w-[328px] h-[30px] flex flex-row items-center justify-between overflow-hidden">
                   <div className="h-[24px] rounded-[12px] bg-[#112433] border border-[#38bdf8] px-[8px] flex flex-row items-center mr-[8px] shrink-0">
                     {hasMemory && (
                       <span className="font-mono text-[12px] font-bold text-[#fbbf24] mr-1">

@@ -8,24 +8,29 @@
     @touchstart="onTouchStart"
     @touchend="onTouchEnd"
   >
-    <!-- Top Status & Quick Mode Bar (Safe Zone y: 20..48, w: 214px) -->
+    <!-- Small Crown Debug Indicator at very top (Safe Zone y: 10..24) -->
+    <div class="crown-debug-bar">
+      <text class="crown-debug-txt">{{crownDebug}}</text>
+    </div>
+
+    <!-- Top Status & Quick Mode Bar (Safe Zone y: 26..52, w: 214px) -->
     <div class="status-bar">
-      <div class="status-angle" onclick="toggleAngleMode">
+      <div class="status-angle" @click="toggleAngleMode">
         <text class="status-angle-txt">{{angleMode}}</text>
       </div>
       <div
         class="status-sci {{activeTab === 'sci' ? 'status-sci-active' : ''}}"
-        onclick="toggleSciMode"
+        @click="toggleSciMode"
       >
         <text class="status-sci-txt {{activeTab === 'sci' ? 'status-sci-txt-active' : ''}}">{{activeTab === 'sci' ? '123' : 'Sci/log'}}</text>
       </div>
-      <div class="status-ok" onclick="confirmSelectedKey">
+      <div class="status-ok" @click="confirmSelectedKey">
         <text class="status-ok-txt">OK</text>
       </div>
     </div>
 
     <!-- Display Zone: Tap anywhere here to input the Crown-selected key -->
-    <div class="display-area" onclick="confirmSelectedKey">
+    <div class="display-area" @click="confirmSelectedKey">
       <div class="expr-row">
         <div class="cursor-indicator">
           <text class="cursor-mem-txt" if="{{hasMemory}}">M </text>
@@ -287,6 +292,7 @@ export default {
     activeTab: 'basic',
     selectedIndex: 5,
     selectedLabel: '7',
+    crownDebug: 'Crown: 0',
     expression: '',
     displayPreview: '',
     errorText: '',
@@ -298,7 +304,7 @@ export default {
     memoryDisplay: '0',
     history: [],
     constantsList: PHYSICAL_CONSTANTS,
-    exprFontSize: 27,
+    exprFontSize: 26,
     resultFontSize: 36,
     touchStartX: 0,
     touchStartY: 0
@@ -310,12 +316,18 @@ export default {
     this.updateFontSizes()
   },
 
-  onShow() {
-    this.focusRoot()
+  onReady() {
+    const self = this
+    setTimeout(function () {
+      self.focusRoot()
+    }, 150)
   },
 
-  onReady() {
-    this.focusRoot()
+  onShow() {
+    const self = this
+    setTimeout(function () {
+      self.focusRoot()
+    }, 150)
   },
 
   focusRoot() {
@@ -338,33 +350,40 @@ export default {
     this.selectedLabel = item.action === 'angle' ? this.angleMode : item.label
   },
 
-  onCrownRotate(evt) {
-    if (evt && typeof evt.stopPropagation === 'function') {
-      evt.stopPropagation()
+  onCrownRotate(e) {
+    if (e && typeof e.stopPropagation === 'function') {
+      e.stopPropagation()
     }
-    let delta = 0
-    if (evt) {
-      if (typeof evt.changeValue === 'number') {
-        delta = evt.changeValue
-      } else if (evt.detail && typeof evt.detail.changeValue === 'number') {
-        delta = evt.detail.changeValue
-      } else if (typeof evt.delta === 'number') {
-        delta = evt.delta
-      } else if (evt.detail && typeof evt.detail.delta === 'number') {
-        delta = evt.detail.delta
-      } else if (typeof evt.degree === 'number') {
-        delta = evt.degree
-      } else if (evt.detail && typeof evt.detail.degree === 'number') {
-        delta = evt.detail.degree
-      } else if (evt.direction === 'up') {
-        delta = -1
-      } else if (evt.direction === 'down') {
-        delta = 1
+    let raw = 0
+    if (e) {
+      if (e.delta !== undefined && e.delta !== null) {
+        raw = e.delta
+      } else if (e.angle !== undefined && e.angle !== null) {
+        raw = e.angle
+      } else if (e.value !== undefined && e.value !== null) {
+        raw = e.value
+      } else if (e.changeValue !== undefined && e.changeValue !== null) {
+        raw = e.changeValue
+      } else if (e.detail && e.detail.delta !== undefined && e.detail.delta !== null) {
+        raw = e.detail.delta
+      } else if (e.detail && e.detail.angle !== undefined && e.detail.angle !== null) {
+        raw = e.detail.angle
+      } else if (e.detail && e.detail.value !== undefined && e.detail.value !== null) {
+        raw = e.detail.value
+      } else if (e.detail && e.detail.changeValue !== undefined && e.detail.changeValue !== null) {
+        raw = e.detail.changeValue
+      } else if (e.direction === 'up') {
+        raw = -1
+      } else if (e.direction === 'down') {
+        raw = 1
       }
     }
-    if (delta === 0) return
+    const d = Number(raw) || 0
+    this.crownDebug = 'Crown: ' + d
 
-    const step = delta > 0 ? 1 : -1
+    if (d === 0) return
+
+    const step = d > 0 ? 1 : -1
     const total = CROWN_KEYS.length
     const nextIndex = (this.selectedIndex + step + total) % total
     this.selectedIndex = nextIndex
@@ -378,7 +397,6 @@ export default {
     }
     this.syncSelectedLabel()
     this.vibrate()
-    this.focusRoot()
   },
 
   autoScrollToKey(keyItem) {
@@ -935,23 +953,40 @@ export default {
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding-top: 20px;
+  padding-top: 10px;
+}
+
+.crown-debug-bar {
+  width: 140px;
+  height: 15px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  margin-bottom: 2px;
+}
+
+.crown-debug-txt {
+  color: #64748b;
+  font-size: 11px;
+  font-weight: bold;
+  text-align: center;
+  lines: 1;
 }
 
 .status-bar {
   width: 214px;
-  height: 28px;
+  height: 26px;
   display: flex;
   flex-direction: row;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 4px;
+  margin-bottom: 3px;
 }
 
 .status-angle {
   width: 56px;
-  height: 26px;
-  border-radius: 13px;
+  height: 24px;
+  border-radius: 12px;
   background-color: #161b26;
   display: flex;
   justify-content: center;
@@ -966,8 +1001,8 @@ export default {
 
 .status-sci {
   width: 88px;
-  height: 26px;
-  border-radius: 13px;
+  height: 24px;
+  border-radius: 12px;
   background-color: #112433;
   border-width: 1px;
   border-color: #38bdf8;
@@ -993,8 +1028,8 @@ export default {
 
 .status-ok {
   width: 56px;
-  height: 26px;
-  border-radius: 13px;
+  height: 24px;
+  border-radius: 12px;
   background-color: #f59e0b;
   display: flex;
   justify-content: center;
@@ -1009,19 +1044,19 @@ export default {
 
 .display-area {
   width: 344px;
-  height: 76px;
+  height: 72px;
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
   align-items: flex-end;
   padding-left: 8px;
   padding-right: 8px;
-  margin-bottom: 6px;
+  margin-bottom: 5px;
 }
 
 .expr-row {
   width: 328px;
-  height: 32px;
+  height: 30px;
   display: flex;
   flex-direction: row;
   justify-content: space-between;

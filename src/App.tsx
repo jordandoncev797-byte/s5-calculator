@@ -44,6 +44,7 @@ export default function App() {
   const [page, setPage] = useState<AppPage>('simulator');
   const [activeTab, setActiveTab] = useState<WatchTab>('basic');
   const [selectedIndex, setSelectedIndex] = useState<number>(5);
+  const [crownDebug, setCrownDebug] = useState<string>('Crown: 0');
   const [expression, setExpression] = useState<string>('');
   const [displayPreview, setDisplayPreview] = useState<string>('');
   const [errorText, setErrorText] = useState<string>('');
@@ -198,6 +199,7 @@ export default function App() {
 
   const handleCrownStep = useCallback(
     (delta: number) => {
+      setCrownDebug(`Crown: ${delta}`);
       if (delta === 0) return;
       const step = delta > 0 ? 1 : -1;
       setSelectedIndex((prev) => {
@@ -755,6 +757,7 @@ export default function App() {
                 <WatchSimulator
                   activeTab={activeTab}
                   selectedIndex={selectedIndex}
+                  crownDebug={crownDebug}
                   onSwitchTab={handleSwitchTab}
                   onToggleSciMode={handleToggleSciMode}
                   onCrownStep={handleCrownStep}
