@@ -1,5 +1,13 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { CircleDashed, RotateCcw, Vibrate, VolumeX } from 'lucide-react';
+import {
+  ChevronDown,
+  ChevronUp,
+  CircleDashed,
+  CornerDownLeft,
+  RotateCcw,
+  Vibrate,
+  VolumeX,
+} from 'lucide-react';
 import {
   AngleMode,
   deleteLastToken,
@@ -8,6 +16,7 @@ import {
   getSmartParenthesis,
   toggleSign,
 } from './engine/mathEngine';
+import { CROWN_KEYS } from './engine/crownKeys';
 import { HistoryItem, WatchSimulator, WatchTab } from './components/WatchSimulator';
 import { VelaCodeInspector } from './components/VelaCodeInspector';
 import { FormulaTestSuite } from './components/FormulaTestSuite';
@@ -34,6 +43,7 @@ const QUICK_PRESETS: Array<{ label: string; expr: string; mode?: AngleMode; desc
 export default function App() {
   const [page, setPage] = useState<AppPage>('simulator');
   const [activeTab, setActiveTab] = useState<WatchTab>('basic');
+  const [selectedIndex, setSelectedIndex] = useState<number>(5);
   const [expression, setExpression] = useState<string>('');
   const [displayPreview, setDisplayPreview] = useState<string>('');
   const [errorText, setErrorText] = useState<string>('');
@@ -102,7 +112,6 @@ export default function App() {
   const [scale, setScale] = useState<number>(1);
   const [hapticPulseKey, setHapticPulseKey] = useState<number>(0);
 
-  // Sync persistence mirroring @system.storage
   useEffect(() => {
     try {
       localStorage.setItem(STORAGE_HISTORY, JSON.stringify(history.slice(0, MAX_HISTORY)));
@@ -150,18 +159,56 @@ export default function App() {
     [angleMode]
   );
 
-  // Live parser telemetry for the engineering workbench panel
   const liveEval = useMemo(() => {
     if (!expression.trim()) return null;
     return evaluateExpression(expression, angleMode);
   }, [expression, angleMode]);
 
   const memoryDisplay = useMemo(() => formatResult(memoryValue), [memoryValue]);
+  const selectedKey = CROWN_KEYS[selectedIndex];
+  const selectedLabel = selectedKey
+    ? selectedKey.action === 'angle'
+      ? angleMode
+      : selectedKey.label
+    : '';
 
   const handleSwitchTab = useCallback(
     (tab: WatchTab) => {
       triggerHaptic();
       setActiveTab(tab);
+      if (tab === 'basic') {
+        setSelectedIndex((prev) => (prev >= 21 ? 5 : prev));
+      } else if (tab === 'sci') {
+        setSelectedIndex((prev) => (prev < 21 ? 30 : prev));
+      }
+    },
+    [triggerHaptic]
+  );
+
+  const handleToggleSciMode = useCallback(() => {
+    triggerHaptic();
+    if (activeTab === 'sci') {
+      setActiveTab('basic');
+      setSelectedIndex((prev) => (prev >= 21 ? 5 : prev));
+    } else {
+      setActiveTab('sci');
+      setSelectedIndex((prev) => (prev < 21 ? 30 : prev));
+    }
+  }, [activeTab, triggerHaptic]);
+
+  const handleCrownStep = useCallback(
+    (delta: number) => {
+      if (delta === 0) return;
+      const step = delta > 0 ? 1 : -1;
+      setSelectedIndex((prev) => {
+        const next = (prev + step + CROWN_KEYS.length) % CROWN_KEYS.length;
+        const target = CROWN_KEYS[next];
+        if (target) {
+          setActiveTab(target.tab);
+        }
+        return next;
+      });
+      triggerHaptic();
     },
     [triggerHaptic]
   );
@@ -363,6 +410,83 @@ export default function App() {
     setIsResultFinal(true);
   }, [angleMode, expression, triggerHaptic]);
 
+  const handlePressKey = useCallback(
+    (index: number) => {
+      const item = CROWN_KEYS[index];
+      if (!item) return;
+      setSelectedIndex(index);
+
+      switch (item.action) {
+        case 'digit':
+          if (item.arg) handleDigit(item.arg);
+          break;
+        case 'decimal':
+          handleDecimal();
+          break;
+        case 'op':
+          if (item.arg) handleOperator(item.arg);
+          break;
+        case 'append':
+          if (item.arg) handleAppend(item.arg);
+          break;
+        case 'fn':
+          if (item.arg) handleFunction(item.arg);
+          break;
+        case 'const':
+          if (item.arg) handleInsertConstant(item.arg);
+          break;
+        case 'ee':
+          handleInsertEE();
+          break;
+        case 'square':
+          handleSquare();
+          break;
+        case 'reciprocal':
+          handleReciprocal();
+          break;
+        case 'smartParen':
+          handleSmartParen();
+          break;
+        case 'sign':
+          handleToggleSign();
+          break;
+        case 'backspace':
+          handleBackspace();
+          break;
+        case 'clear':
+          handleClearAll();
+          break;
+        case 'eval':
+          handleEvaluate();
+          break;
+        case 'angle':
+          handleToggleAngleMode();
+          break;
+      }
+    },
+    [
+      handleAppend,
+      handleBackspace,
+      handleClearAll,
+      handleDecimal,
+      handleDigit,
+      handleEvaluate,
+      handleFunction,
+      handleInsertConstant,
+      handleInsertEE,
+      handleOperator,
+      handleReciprocal,
+      handleSmartParen,
+      handleSquare,
+      handleToggleAngleMode,
+      handleToggleSign,
+    ]
+  );
+
+  const handleConfirmSelected = useCallback(() => {
+    handlePressKey(selectedIndex);
+  }, [handlePressKey, selectedIndex]);
+
   const getCurrentNumeric = useCallback((): number | null => {
     if (!expression) return 0;
     const res = evaluateExpression(expression, angleMode);
@@ -453,7 +577,7 @@ export default function App() {
     [angleMode, triggerHaptic]
   );
 
-  // Keyboard support for rapid testing on desktop
+  // Keyboard support + Arrow keys to test Digital Crown cursor navigation
   useEffect(() => {
     if (page !== 'simulator') return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -461,7 +585,16 @@ export default function App() {
       const target = e.target as HTMLElement | null;
       if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) return;
 
-      if (e.key >= '0' && e.key <= '9') {
+      if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
+        e.preventDefault();
+        handleCrownStep(1);
+      } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        handleCrownStep(-1);
+      } else if (e.key === ' ') {
+        e.preventDefault();
+        handleConfirmSelected();
+      } else if (e.key >= '0' && e.key <= '9') {
         e.preventDefault();
         handleDigit(e.key);
       } else if (e.key === '.') {
@@ -503,6 +636,8 @@ export default function App() {
     handleAppend,
     handleBackspace,
     handleClearAll,
+    handleConfirmSelected,
+    handleCrownStep,
     handleDecimal,
     handleDigit,
     handleEvaluate,
@@ -514,7 +649,6 @@ export default function App() {
       {/* 3-Zone Top Bar Contract */}
       <header className="w-full border-b border-[#1E2533] bg-[#0B0E15]/95 sticky top-0 z-40">
         <div className="max-w-[1440px] mx-auto px-6 h-16 flex items-center justify-between gap-8">
-          {/* Zone 1: Single-element brand wordmark */}
           <button
             type="button"
             onClick={() => setPage('simulator')}
@@ -523,7 +657,6 @@ export default function App() {
             S5 SciCalc
           </button>
 
-          {/* Zone 2: 4 clean single-line navigation links */}
           <nav className="flex items-center gap-6 text-sm font-medium overflow-x-auto">
             {(
               [
@@ -548,7 +681,6 @@ export default function App() {
             ))}
           </nav>
 
-          {/* Zone 3: 1 primary action */}
           <div className="flex items-center shrink-0">
             <button
               type="button"
@@ -579,7 +711,6 @@ export default function App() {
                     </p>
                   </div>
 
-                  {/* Interactive scale & safe-zone controls */}
                   <div className="flex items-center gap-2">
                     <button
                       type="button"
@@ -621,10 +752,14 @@ export default function App() {
                   </div>
                 </div>
 
-                {/* Watch Hardware + 466x466 Circular Screen */}
                 <WatchSimulator
                   activeTab={activeTab}
+                  selectedIndex={selectedIndex}
                   onSwitchTab={handleSwitchTab}
+                  onToggleSciMode={handleToggleSciMode}
+                  onCrownStep={handleCrownStep}
+                  onConfirmSelected={handleConfirmSelected}
+                  onPressKey={handlePressKey}
                   expression={expression}
                   displayPreview={displayPreview}
                   errorText={errorText}
@@ -637,21 +772,7 @@ export default function App() {
                   showSafeZone={showSafeZone}
                   scale={scale}
                   hapticPulseKey={hapticPulseKey}
-                  onDigit={handleDigit}
-                  onDecimal={handleDecimal}
-                  onOperator={handleOperator}
-                  onAppend={handleAppend}
-                  onFunction={handleFunction}
-                  onInsertConstant={handleInsertConstant}
                   onPickConstant={handlePickConstant}
-                  onInsertEE={handleInsertEE}
-                  onSquare={handleSquare}
-                  onReciprocal={handleReciprocal}
-                  onSmartParen={handleSmartParen}
-                  onToggleSign={handleToggleSign}
-                  onBackspace={handleBackspace}
-                  onClearAll={handleClearAll}
-                  onEvaluate={handleEvaluate}
                   onToggleAngleMode={handleToggleAngleMode}
                   onToggleHaptics={handleToggleHaptics}
                   onMemoryClear={handleMemoryClear}
@@ -664,23 +785,56 @@ export default function App() {
                   lastEval={liveEval}
                 />
 
-                <p className="text-xs text-slate-400 mt-7 text-center max-w-md">
-                  Плъзнете наляво/надясно по екрана, завъртете короната с мишката или въвеждайте директно от клавиатурата.
+                <p className="text-xs text-slate-400 mt-7 text-center max-w-lg">
+                  Въртенето (скрол или стрелки ←/→) само мести курсора по 44-те бутона. Натискането на дисплея, бутона OK, короната или Space въвежда маркирания бутон.
                 </p>
               </section>
 
               {/* RIGHT ENGINEERING INSPECTOR PANEL */}
               <aside className="flex flex-col gap-5">
-                {/* Watch Hardware & Mode Sync */}
+                {/* Digital Crown Cursor Test Controls */}
                 <div className="bg-[#11151E] border border-[#1E2533] rounded-xl p-5">
-                  <h2 className="text-sm font-semibold text-white mb-4">
-                    Настройки на часовника
-                  </h2>
-                  <div className="grid grid-cols-2 gap-3">
+                  <div className="flex items-center justify-between mb-3">
+                    <h2 className="text-sm font-semibold text-white">
+                      Дигитална корона (Курсор)
+                    </h2>
+                    <span className="font-mono text-xs tabular-nums text-sky-400">
+                      #{selectedIndex + 1} / {CROWN_KEYS.length} · {selectedLabel}
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => handleCrownStep(-1)}
+                      className="px-3 py-2 rounded-lg bg-[#171C28] hover:bg-[#1E2535] border border-[#263044] text-xs font-medium text-slate-200 flex items-center justify-center gap-1 cursor-pointer transition-colors"
+                    >
+                      <ChevronUp className="w-3.5 h-3.5 text-sky-400" />
+                      <span>Завърти ↑</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleCrownStep(1)}
+                      className="px-3 py-2 rounded-lg bg-[#171C28] hover:bg-[#1E2535] border border-[#263044] text-xs font-medium text-slate-200 flex items-center justify-center gap-1 cursor-pointer transition-colors"
+                    >
+                      <ChevronDown className="w-3.5 h-3.5 text-sky-400" />
+                      <span>Завърти ↓</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleConfirmSelected}
+                      className="px-3 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-black text-xs font-semibold flex items-center justify-center gap-1 cursor-pointer transition-colors"
+                    >
+                      <CornerDownLeft className="w-3.5 h-3.5" />
+                      <span>OK ({selectedLabel})</span>
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3 mt-4 pt-4 border-t border-[#1E2533]">
                     <button
                       type="button"
                       onClick={handleToggleAngleMode}
-                      className="px-3.5 py-2.5 rounded-lg bg-[#171C28] hover:bg-[#1E2535] border border-[#263044] text-left cursor-pointer transition-colors"
+                      className="px-3.5 py-2 rounded-lg bg-[#171C28] hover:bg-[#1E2535] border border-[#263044] text-left cursor-pointer transition-colors"
                     >
                       <div className="text-xs text-slate-400">Ъглова мярка</div>
                       <div className="font-mono text-sm font-semibold text-sky-400 mt-0.5">
@@ -691,7 +845,7 @@ export default function App() {
                     <button
                       type="button"
                       onClick={handleToggleHaptics}
-                      className="px-3.5 py-2.5 rounded-lg bg-[#171C28] hover:bg-[#1E2535] border border-[#263044] text-left cursor-pointer transition-colors"
+                      className="px-3.5 py-2 rounded-lg bg-[#171C28] hover:bg-[#1E2535] border border-[#263044] text-left cursor-pointer transition-colors"
                     >
                       <div className="text-xs text-slate-400 flex items-center justify-between">
                         <span>@system.vibrator</span>
@@ -711,7 +865,7 @@ export default function App() {
                     </button>
                   </div>
 
-                  <div className="mt-4 pt-4 border-t border-[#1E2533] flex items-center justify-between text-xs text-slate-400 font-mono tabular-nums">
+                  <div className="mt-3 flex items-center justify-between text-xs text-slate-400 font-mono tabular-nums">
                     <span>Памет (M): {hasMemory ? memoryDisplay : 'Празна'}</span>
                     <span>История: {history.length} / 30</span>
                   </div>

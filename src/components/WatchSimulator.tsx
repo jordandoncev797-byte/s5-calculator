@@ -1,6 +1,7 @@
 import React, { useRef, useState } from 'react';
 import { AngleMode, EvalResult } from '../engine/mathEngine';
 import { PHYSICAL_CONSTANTS } from '../engine/constants';
+import { CROWN_KEYS } from '../engine/crownKeys';
 
 export type WatchTab = 'basic' | 'sci' | 'history' | 'constants';
 
@@ -12,7 +13,12 @@ export interface HistoryItem {
 
 export interface WatchSimulatorProps {
   activeTab: WatchTab;
+  selectedIndex: number;
   onSwitchTab: (tab: WatchTab) => void;
+  onToggleSciMode: () => void;
+  onCrownStep: (delta: number) => void;
+  onConfirmSelected: () => void;
+  onPressKey: (index: number) => void;
   expression: string;
   displayPreview: string;
   errorText: string;
@@ -25,21 +31,7 @@ export interface WatchSimulatorProps {
   showSafeZone: boolean;
   scale: number;
   hapticPulseKey: number;
-  onDigit: (d: string) => void;
-  onDecimal: () => void;
-  onOperator: (op: string) => void;
-  onAppend: (token: string) => void;
-  onFunction: (fnToken: string) => void;
-  onInsertConstant: (symbol: string) => void;
   onPickConstant: (symbol: string) => void;
-  onInsertEE: () => void;
-  onSquare: () => void;
-  onReciprocal: () => void;
-  onSmartParen: () => void;
-  onToggleSign: () => void;
-  onBackspace: () => void;
-  onClearAll: () => void;
-  onEvaluate: () => void;
   onToggleAngleMode: () => void;
   onToggleHaptics: () => void;
   onMemoryClear: () => void;
@@ -58,7 +50,7 @@ function getExprFontSize(expr: string): number {
   const len = (expr || '0').length;
   if (len > 24) return 18;
   if (len > 16) return 22;
-  return 27;
+  return 26;
 }
 
 function getResultFontSize(errorText: string, displayPreview: string): number {
@@ -74,7 +66,12 @@ function getResultFontSize(errorText: string, displayPreview: string): number {
 
 export const WatchSimulator: React.FC<WatchSimulatorProps> = ({
   activeTab,
+  selectedIndex,
   onSwitchTab,
+  onToggleSciMode,
+  onCrownStep,
+  onConfirmSelected,
+  onPressKey,
   expression,
   displayPreview,
   errorText,
@@ -87,21 +84,7 @@ export const WatchSimulator: React.FC<WatchSimulatorProps> = ({
   showSafeZone,
   scale,
   hapticPulseKey,
-  onDigit,
-  onDecimal,
-  onOperator,
-  onAppend,
-  onFunction,
-  onInsertConstant,
   onPickConstant,
-  onInsertEE,
-  onSquare,
-  onReciprocal,
-  onSmartParen,
-  onToggleSign,
-  onBackspace,
-  onClearAll,
-  onEvaluate,
   onToggleAngleMode,
   onToggleHaptics,
   onMemoryClear,
@@ -117,6 +100,13 @@ export const WatchSimulator: React.FC<WatchSimulatorProps> = ({
 
   const exprFontSize = getExprFontSize(expression);
   const resultFontSize = getResultFontSize(errorText, displayPreview);
+
+  const selectedKey = CROWN_KEYS[selectedIndex];
+  const selectedLabel = selectedKey
+    ? selectedKey.action === 'angle'
+      ? angleMode
+      : selectedKey.label
+    : '';
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     dragStartRef.current = { x: e.clientX, y: e.clientY };
@@ -138,26 +128,32 @@ export const WatchSimulator: React.FC<WatchSimulatorProps> = ({
   };
 
   const handleCrownWheel = (e: React.WheelEvent) => {
+    // Allow natural list scrolling inside history/constants lists unless scrolling directly on the crown
+    const target = e.target as HTMLElement | null;
+    const insideScrollableList = Boolean(target && target.closest('.watch-scroll'));
+    if (insideScrollableList && !(e.currentTarget as HTMLElement).dataset.crown) {
+      return;
+    }
     e.preventDefault();
     const dir = e.deltaY > 0 ? 1 : -1;
     setCrownAngle((prev) => prev + dir * 24);
-    const idx = TABS.indexOf(activeTab);
-    const nextIdx = Math.max(0, Math.min(TABS.length - 1, idx + dir));
-    if (nextIdx !== idx) {
-      onSwitchTab(TABS[nextIdx]);
-    }
+    onCrownStep(dir);
   };
 
   const btnBase =
-    'flex items-center justify-center rounded-[22px] h-[44px] font-bold select-none cursor-pointer transition-transform duration-100 active:scale-[0.94] focus-visible:outline-2 focus-visible:outline-amber-400';
-  const btnNum = `${btnBase} bg-[#1c212b] text-white hover:bg-[#262d3a] active:bg-[#2f3848]`;
-  const btnUtil = `${btnBase} bg-[#272f3d] text-slate-200 hover:bg-[#323c4e] active:bg-[#3d485c]`;
-  const btnOp = `${btnBase} bg-[#d97706] text-white hover:bg-[#e5850c] active:bg-[#f59e0b]`;
-  const btnEq = `${btnBase} bg-[#f59e0b] text-black hover:bg-[#fbbf24] active:bg-[#fcd34d]`;
-  const btnAc = `${btnBase} bg-[#991b1b] text-red-200 hover:bg-[#b91c1c] active:bg-[#dc2626]`;
-  const btnSci = `${btnBase} bg-[#112433] text-sky-400 hover:bg-[#173145] active:bg-[#1a3a52]`;
+    'flex items-center justify-center rounded-[22px] h-[44px] font-bold select-none cursor-pointer transition-transform duration-100 active:scale-[0.94]';
+  const selectedCls = '!border-[3px] !border-white !bg-[#0284c7] !text-white';
+  const withSelected = (base: string, idx: number) =>
+    `${base} ${selectedIndex === idx ? selectedCls : ''}`;
+
+  const btnNum = `${btnBase} bg-[#1c212b] text-white hover:bg-[#262d3a]`;
+  const btnUtil = `${btnBase} bg-[#272f3d] text-slate-200 hover:bg-[#323c4e]`;
+  const btnOp = `${btnBase} bg-[#d97706] text-white hover:bg-[#e5850c]`;
+  const btnEq = `${btnBase} bg-[#f59e0b] text-black hover:bg-[#fbbf24]`;
+  const btnAc = `${btnBase} bg-[#991b1b] text-red-200 hover:bg-[#b91c1c]`;
+  const btnSci = `${btnBase} bg-[#112433] text-sky-400 hover:bg-[#173145]`;
   const btnMode = `${btnBase} bg-[#1e293b] text-amber-400 hover:bg-[#28364d]`;
-  const btnConst = `${btnBase} bg-[#1d263b] text-cyan-200 hover:bg-[#25314d] active:bg-[#2c3a57]`;
+  const btnConst = `${btnBase} bg-[#1d263b] text-cyan-200 hover:bg-[#25314d]`;
 
   return (
     <div
@@ -178,7 +174,7 @@ export const WatchSimulator: React.FC<WatchSimulatorProps> = ({
           transform: `scale(${scale})`,
         }}
       >
-        {/* Top & bottom watch lugs (subtle brushed titanium hardware geometry) */}
+        {/* Top & bottom watch lugs */}
         <div
           aria-hidden="true"
           className="absolute -top-[18px] left-1/2 -translate-x-1/2 w-[164px] h-[34px] rounded-t-[20px] bg-gradient-to-b from-[#2b313d] to-[#171b24] border-x border-t border-[#3b4354]/60"
@@ -188,11 +184,12 @@ export const WatchSimulator: React.FC<WatchSimulatorProps> = ({
           className="absolute -bottom-[18px] left-1/2 -translate-x-1/2 w-[164px] h-[34px] rounded-b-[20px] bg-gradient-to-t from-[#2b313d] to-[#171b24] border-x border-b border-[#3b4354]/60"
         />
 
-        {/* Upper Digital Crown (click -> Basic tab, wheel -> cycle tabs) */}
+        {/* Upper Digital Crown: Scroll rotates cursor ONLY; Click confirms/inputs highlighted key */}
         <button
           type="button"
-          title="Корона (клик: Основен екран · скрол: смяна на режим)"
-          onClick={() => onSwitchTab('basic')}
+          data-crown="true"
+          title="Дигитална корона: скрол мести курсора · клик въвежда избрания бутон"
+          onClick={onConfirmSelected}
           onWheel={handleCrownWheel}
           className="absolute right-[10px] top-[148px] w-[22px] h-[64px] rounded-r-[10px] bg-gradient-to-b from-[#4c5566] via-[#2b313e] to-[#464f60] border border-[#5f6b80]/60 cursor-pointer hover:brightness-115 active:translate-x-[-2px] transition-transform flex flex-col justify-evenly items-center py-1.5"
         >
@@ -205,19 +202,18 @@ export const WatchSimulator: React.FC<WatchSimulatorProps> = ({
           ))}
         </button>
 
-        {/* Lower Side Hardware Button (click -> Scientific tab) */}
+        {/* Lower Side Hardware Button (toggles Sci/log mode in simulator) */}
         <button
           type="button"
-          title="Долен бутон (клик: Научен режим)"
-          onClick={() => onSwitchTab('sci')}
+          title="Долен бутон: превключва Sci/log режим"
+          onClick={onToggleSciMode}
           className="absolute right-[14px] top-[324px] w-[16px] h-[54px] rounded-r-[8px] bg-gradient-to-b from-[#3b4354] via-[#232833] to-[#343c4b] border border-[#515c70]/60 cursor-pointer hover:brightness-115 active:translate-x-[-2px] transition-transform"
         />
 
         {/* Outer Titanium Bezel (516x516) */}
         <div className="relative w-[516px] h-[516px] rounded-full bg-gradient-to-br from-[#353d4d] via-[#181c24] to-[#272d3a] p-[16px] border border-[#4a5468]/50 flex items-center justify-center">
-          {/* Inner dark chamfer bezel with subtle minute markers */}
+          {/* Inner dark chamfer bezel */}
           <div className="relative w-[484px] h-[484px] rounded-full bg-[#090b10] border border-[#283040] flex items-center justify-center">
-            {/* Minute Index SVG ring */}
             <svg
               aria-hidden="true"
               className="absolute inset-0 w-full h-full pointer-events-none"
@@ -251,10 +247,10 @@ export const WatchSimulator: React.FC<WatchSimulatorProps> = ({
             <div
               onPointerDown={handlePointerDown}
               onPointerUp={handlePointerUp}
+              onWheel={handleCrownWheel}
               className="relative w-[466px] h-[466px] rounded-full bg-[#000000] overflow-hidden flex flex-col items-center pt-[20px] touch-pan-y"
               style={{ boxSizing: 'border-box' }}
             >
-              {/* Safe-zone calibration overlay (optional toggle) */}
               {showSafeZone && (
                 <svg
                   aria-hidden="true"
@@ -280,67 +276,68 @@ export const WatchSimulator: React.FC<WatchSimulatorProps> = ({
                     strokeDasharray="6 4"
                     strokeOpacity="0.9"
                   />
-                  <line
-                    x1="233"
-                    y1="0"
-                    x2="233"
-                    y2="16"
-                    stroke="#38bdf8"
-                    strokeWidth="1"
-                  />
-                  <line
-                    x1="233"
-                    y1="450"
-                    x2="233"
-                    y2="466"
-                    stroke="#38bdf8"
-                    strokeWidth="1"
-                  />
                 </svg>
               )}
 
-              {/* TOP STATUS BAR (y: 20..46, w: 196px) */}
-              <div className="w-[196px] h-[26px] flex flex-row justify-between items-center mb-[4px] shrink-0">
+              {/* TOP STATUS & PROMINENT Sci/log + OK BAR (y: 20..48, w: 214px) */}
+              <div className="w-[214px] h-[28px] flex flex-row justify-between items-center mb-[4px] shrink-0">
                 <button
                   type="button"
                   onClick={onToggleAngleMode}
-                  className="w-[58px] h-[24px] rounded-[12px] bg-[#161b26] hover:bg-[#1f2636] flex items-center justify-center cursor-pointer"
+                  className="w-[56px] h-[26px] rounded-[13px] bg-[#161b26] hover:bg-[#1f2636] flex items-center justify-center cursor-pointer"
                 >
                   <span className="font-mono text-[13px] font-bold text-[#38bdf8] leading-none">
                     {angleMode}
                   </span>
                 </button>
 
-                <div className="w-[34px] h-[24px] flex items-center justify-center">
-                  {hasMemory && (
-                    <span className="w-[30px] h-[24px] rounded-[12px] bg-[#3b2808] text-[#fbbf24] font-mono text-[13px] font-bold flex items-center justify-center leading-none">
-                      M
-                    </span>
-                  )}
-                </div>
+                <button
+                  type="button"
+                  onClick={onToggleSciMode}
+                  className={`w-[88px] h-[26px] rounded-[13px] border flex items-center justify-center cursor-pointer transition-colors ${
+                    activeTab === 'sci'
+                      ? 'bg-[#38bdf8] border-white text-black'
+                      : 'bg-[#112433] border-[#38bdf8] text-[#38bdf8] hover:bg-[#18344a]'
+                  }`}
+                >
+                  <span className="text-[13px] font-bold leading-none whitespace-nowrap">
+                    {activeTab === 'sci' ? '123' : 'Sci/log'}
+                  </span>
+                </button>
 
                 <button
                   type="button"
-                  onClick={onToggleHaptics}
-                  className="w-[58px] h-[24px] rounded-[12px] bg-[#161b26] hover:bg-[#1f2636] flex items-center justify-center cursor-pointer"
+                  onClick={onConfirmSelected}
+                  title={`Натисни избрания с короната бутон (${selectedLabel})`}
+                  className="w-[56px] h-[26px] rounded-[13px] bg-[#f59e0b] hover:bg-[#fbbf24] flex items-center justify-center cursor-pointer"
                 >
-                  <span
-                    className={`font-mono text-[12px] font-bold leading-none ${
-                      hapticsEnabled ? 'text-[#34d399]' : 'text-[#64748b]'
-                    }`}
-                  >
-                    {hapticsEnabled ? 'ВИБ' : 'ТИХ'}
+                  <span className="text-[13px] font-bold text-black leading-none">
+                    OK
                   </span>
                 </button>
               </div>
 
-              {/* DISPLAY AREA (y: 50..128, w: 344px) */}
-              <div className="w-[344px] h-[78px] flex flex-col justify-end items-end px-[8px] mb-[6px] shrink-0">
-                <div className="w-[320px] h-[32px] flex items-center justify-end overflow-hidden">
+              {/* DISPLAY AREA: Tap anywhere here to press the Crown-selected button */}
+              <button
+                type="button"
+                onClick={onConfirmSelected}
+                title={`Кликнете дисплея, за да натиснете избрания бутон: ${selectedLabel}`}
+                className="w-[344px] h-[76px] flex flex-col justify-end items-end px-[8px] mb-[6px] shrink-0 cursor-pointer rounded-lg hover:bg-white/[0.03] transition-colors text-right"
+              >
+                <div className="w-[328px] h-[32px] flex flex-row items-center justify-between overflow-hidden">
+                  <div className="h-[24px] rounded-[12px] bg-[#112433] border border-[#38bdf8] px-[8px] flex flex-row items-center mr-[8px] shrink-0">
+                    {hasMemory && (
+                      <span className="font-mono text-[12px] font-bold text-[#fbbf24] mr-1">
+                        M
+                      </span>
+                    )}
+                    <span className="font-mono text-[12px] font-bold text-[#38bdf8] whitespace-nowrap">
+                      ▶ {selectedLabel}
+                    </span>
+                  </div>
                   <span
-                    className="font-mono tabular-nums text-[#e2e8f0] text-right whitespace-nowrap overflow-hidden text-ellipsis max-w-full leading-tight"
+                    className="flex-1 font-mono tabular-nums text-[#e2e8f0] text-right whitespace-nowrap overflow-hidden text-ellipsis leading-tight"
                     style={{ fontSize: `${exprFontSize}px` }}
-                    title={expression || '0'}
                   >
                     {expression || '0'}
                   </span>
@@ -355,19 +352,18 @@ export const WatchSimulator: React.FC<WatchSimulatorProps> = ({
                         : 'text-[#94a3b8]'
                     }`}
                     style={{ fontSize: `${resultFontSize}px` }}
-                    title={errorText || displayPreview}
                   >
                     {errorText ? errorText : displayPreview || '\u00A0'}
                   </span>
                 </div>
-              </div>
+              </button>
 
-              {/* MODE SWITCHER TABS (y: 134..168, w: 372px) */}
+              {/* MODE SWITCHER TABS */}
               <div className="w-[372px] h-[34px] bg-[#12161f] rounded-[17px] px-[4px] flex flex-row justify-between items-center mb-[8px] shrink-0">
                 {(
                   [
                     { id: 'basic', label: '123' },
-                    { id: 'sci', label: 'f(x)' },
+                    { id: 'sci', label: 'Sci/log' },
                     { id: 'history', label: 'M/Ист' },
                     { id: 'constants', label: 'Конст' },
                   ] as const
@@ -387,182 +383,172 @@ export const WatchSimulator: React.FC<WatchSimulatorProps> = ({
                 ))}
               </div>
 
-              {/* TAB 1: BASIC KEYPAD */}
+              {/* TAB 1: BASIC KEYPAD (Crown indices 0..20) */}
               {activeTab === 'basic' && (
                 <div className="w-[466px] h-[248px] flex flex-col items-center">
-                  {/* Row 1: 404px (5 x 75px) */}
                   <div className="w-[404px] h-[44px] flex flex-row justify-between items-center mb-[5px]">
-                    <button type="button" onClick={onClearAll} className={`${btnAc} w-[75px] text-[19px]`}>
+                    <button type="button" onClick={() => onPressKey(0)} className={withSelected(`${btnAc} w-[75px] text-[19px]`, 0)}>
                       AC
                     </button>
-                    <button type="button" onClick={onBackspace} className={`${btnUtil} w-[75px] text-[20px]`}>
+                    <button type="button" onClick={() => onPressKey(1)} className={withSelected(`${btnUtil} w-[75px] text-[20px]`, 1)}>
                       ⌫
                     </button>
-                    <button type="button" onClick={onSmartParen} className={`${btnUtil} w-[75px] text-[19px]`}>
+                    <button type="button" onClick={() => onPressKey(2)} className={withSelected(`${btnUtil} w-[75px] text-[19px]`, 2)}>
                       ( )
                     </button>
-                    <button type="button" onClick={() => onAppend('%')} className={`${btnUtil} w-[75px] text-[20px]`}>
+                    <button type="button" onClick={() => onPressKey(3)} className={withSelected(`${btnUtil} w-[75px] text-[20px]`, 3)}>
                       %
                     </button>
-                    <button type="button" onClick={() => onOperator('÷')} className={`${btnOp} w-[75px] text-[24px]`}>
+                    <button type="button" onClick={() => onPressKey(4)} className={withSelected(`${btnOp} w-[75px] text-[24px]`, 4)}>
                       ÷
                     </button>
                   </div>
 
-                  {/* Row 2: 412px (4 x 97px) */}
                   <div className="w-[412px] h-[44px] flex flex-row justify-between items-center mb-[5px]">
-                    <button type="button" onClick={() => onDigit('7')} className={`${btnNum} w-[97px] text-[24px] font-mono`}>
+                    <button type="button" onClick={() => onPressKey(5)} className={withSelected(`${btnNum} w-[97px] text-[24px] font-mono`, 5)}>
                       7
                     </button>
-                    <button type="button" onClick={() => onDigit('8')} className={`${btnNum} w-[97px] text-[24px] font-mono`}>
+                    <button type="button" onClick={() => onPressKey(6)} className={withSelected(`${btnNum} w-[97px] text-[24px] font-mono`, 6)}>
                       8
                     </button>
-                    <button type="button" onClick={() => onDigit('9')} className={`${btnNum} w-[97px] text-[24px] font-mono`}>
+                    <button type="button" onClick={() => onPressKey(7)} className={withSelected(`${btnNum} w-[97px] text-[24px] font-mono`, 7)}>
                       9
                     </button>
-                    <button type="button" onClick={() => onOperator('×')} className={`${btnOp} w-[97px] text-[24px]`}>
+                    <button type="button" onClick={() => onPressKey(8)} className={withSelected(`${btnOp} w-[97px] text-[24px]`, 8)}>
                       ×
                     </button>
                   </div>
 
-                  {/* Row 3: 388px (4 x 91px) */}
                   <div className="w-[388px] h-[44px] flex flex-row justify-between items-center mb-[5px]">
-                    <button type="button" onClick={() => onDigit('4')} className={`${btnNum} w-[91px] text-[24px] font-mono`}>
+                    <button type="button" onClick={() => onPressKey(9)} className={withSelected(`${btnNum} w-[91px] text-[24px] font-mono`, 9)}>
                       4
                     </button>
-                    <button type="button" onClick={() => onDigit('5')} className={`${btnNum} w-[91px] text-[24px] font-mono`}>
+                    <button type="button" onClick={() => onPressKey(10)} className={withSelected(`${btnNum} w-[91px] text-[24px] font-mono`, 10)}>
                       5
                     </button>
-                    <button type="button" onClick={() => onDigit('6')} className={`${btnNum} w-[91px] text-[24px] font-mono`}>
+                    <button type="button" onClick={() => onPressKey(11)} className={withSelected(`${btnNum} w-[91px] text-[24px] font-mono`, 11)}>
                       6
                     </button>
-                    <button type="button" onClick={() => onOperator('-')} className={`${btnOp} w-[91px] text-[26px]`}>
+                    <button type="button" onClick={() => onPressKey(12)} className={withSelected(`${btnOp} w-[91px] text-[26px]`, 12)}>
                       −
                     </button>
                   </div>
 
-                  {/* Row 4: 340px (4 x 79px) */}
                   <div className="w-[340px] h-[44px] flex flex-row justify-between items-center mb-[5px]">
-                    <button type="button" onClick={() => onDigit('1')} className={`${btnNum} w-[79px] text-[24px] font-mono`}>
+                    <button type="button" onClick={() => onPressKey(13)} className={withSelected(`${btnNum} w-[79px] text-[24px] font-mono`, 13)}>
                       1
                     </button>
-                    <button type="button" onClick={() => onDigit('2')} className={`${btnNum} w-[79px] text-[24px] font-mono`}>
+                    <button type="button" onClick={() => onPressKey(14)} className={withSelected(`${btnNum} w-[79px] text-[24px] font-mono`, 14)}>
                       2
                     </button>
-                    <button type="button" onClick={() => onDigit('3')} className={`${btnNum} w-[79px] text-[24px] font-mono`}>
+                    <button type="button" onClick={() => onPressKey(15)} className={withSelected(`${btnNum} w-[79px] text-[24px] font-mono`, 15)}>
                       3
                     </button>
-                    <button type="button" onClick={() => onOperator('+')} className={`${btnOp} w-[79px] text-[24px]`}>
+                    <button type="button" onClick={() => onPressKey(16)} className={withSelected(`${btnOp} w-[79px] text-[24px]`, 16)}>
                       +
                     </button>
                   </div>
 
-                  {/* Row 5: 252px (tapered for bottom circular bezel clearance) */}
                   <div className="w-[252px] h-[44px] flex flex-row justify-between items-center">
-                    <button type="button" onClick={onToggleSign} className={`${btnUtil} w-[57px] text-[21px]`}>
+                    <button type="button" onClick={() => onPressKey(17)} className={withSelected(`${btnUtil} w-[57px] text-[21px]`, 17)}>
                       ±
                     </button>
-                    <button type="button" onClick={() => onDigit('0')} className={`${btnNum} w-[57px] text-[23px] font-mono`}>
+                    <button type="button" onClick={() => onPressKey(18)} className={withSelected(`${btnNum} w-[57px] text-[23px] font-mono`, 18)}>
                       0
                     </button>
-                    <button type="button" onClick={onDecimal} className={`${btnNum} w-[57px] text-[25px] font-mono`}>
+                    <button type="button" onClick={() => onPressKey(19)} className={withSelected(`${btnNum} w-[57px] text-[25px] font-mono`, 19)}>
                       .
                     </button>
-                    <button type="button" onClick={onEvaluate} className={`${btnEq} w-[63px] text-[26px]`}>
+                    <button type="button" onClick={() => onPressKey(20)} className={withSelected(`${btnEq} w-[63px] text-[26px]`, 20)}>
                       =
                     </button>
                   </div>
                 </div>
               )}
 
-              {/* TAB 2: SCIENTIFIC KEYPAD */}
+              {/* TAB 2: SCIENTIFIC KEYPAD (Crown indices 21..43) */}
               {activeTab === 'sci' && (
                 <div className="w-[466px] h-[248px] flex flex-col items-center">
-                  {/* Row 1: 404px (5 x 75px) */}
                   <div className="w-[404px] h-[44px] flex flex-row justify-between items-center mb-[5px]">
-                    <button type="button" onClick={() => onFunction('sin(')} className={`${btnSci} w-[75px] text-[17px]`}>
+                    <button type="button" onClick={() => onPressKey(21)} className={withSelected(`${btnSci} w-[75px] text-[17px]`, 21)}>
                       sin
                     </button>
-                    <button type="button" onClick={() => onFunction('cos(')} className={`${btnSci} w-[75px] text-[17px]`}>
+                    <button type="button" onClick={() => onPressKey(22)} className={withSelected(`${btnSci} w-[75px] text-[17px]`, 22)}>
                       cos
                     </button>
-                    <button type="button" onClick={() => onFunction('tan(')} className={`${btnSci} w-[75px] text-[17px]`}>
+                    <button type="button" onClick={() => onPressKey(23)} className={withSelected(`${btnSci} w-[75px] text-[17px]`, 23)}>
                       tan
                     </button>
-                    <button type="button" onClick={onToggleAngleMode} className={`${btnMode} w-[75px] text-[15px] font-mono`}>
+                    <button type="button" onClick={() => onPressKey(24)} className={withSelected(`${btnMode} w-[75px] text-[15px] font-mono`, 24)}>
                       {angleMode}
                     </button>
-                    <button type="button" onClick={onBackspace} className={`${btnUtil} w-[75px] text-[19px]`}>
+                    <button type="button" onClick={() => onPressKey(25)} className={withSelected(`${btnUtil} w-[75px] text-[19px]`, 25)}>
                       ⌫
                     </button>
                   </div>
 
-                  {/* Row 2: 412px (5 x 77px) */}
                   <div className="w-[412px] h-[44px] flex flex-row justify-between items-center mb-[5px]">
-                    <button type="button" onClick={() => onFunction('asin(')} className={`${btnSci} w-[77px] text-[16px]`}>
+                    <button type="button" onClick={() => onPressKey(26)} className={withSelected(`${btnSci} w-[77px] text-[16px]`, 26)}>
                       asin
                     </button>
-                    <button type="button" onClick={() => onFunction('acos(')} className={`${btnSci} w-[77px] text-[16px]`}>
+                    <button type="button" onClick={() => onPressKey(27)} className={withSelected(`${btnSci} w-[77px] text-[16px]`, 27)}>
                       acos
                     </button>
-                    <button type="button" onClick={() => onFunction('atan(')} className={`${btnSci} w-[77px] text-[16px]`}>
+                    <button type="button" onClick={() => onPressKey(28)} className={withSelected(`${btnSci} w-[77px] text-[16px]`, 28)}>
                       atan
                     </button>
-                    <button type="button" onClick={() => onFunction('ln(')} className={`${btnSci} w-[77px] text-[17px]`}>
+                    <button type="button" onClick={() => onPressKey(29)} className={withSelected(`${btnSci} w-[77px] text-[17px]`, 29)}>
                       ln
                     </button>
-                    <button type="button" onClick={() => onFunction('log(')} className={`${btnSci} w-[77px] text-[16px]`}>
-                      log₁₀
+                    <button type="button" onClick={() => onPressKey(30)} className={withSelected(`${btnSci} w-[77px] text-[16px]`, 30)}>
+                      log
                     </button>
                   </div>
 
-                  {/* Row 3: 388px (5 x 72px) */}
                   <div className="w-[388px] h-[44px] flex flex-row justify-between items-center mb-[5px]">
-                    <button type="button" onClick={() => onOperator('^')} className={`${btnSci} w-[72px] text-[17px]`}>
+                    <button type="button" onClick={() => onPressKey(31)} className={withSelected(`${btnSci} w-[72px] text-[17px]`, 31)}>
                       xʸ
                     </button>
-                    <button type="button" onClick={onSquare} className={`${btnSci} w-[72px] text-[18px]`}>
+                    <button type="button" onClick={() => onPressKey(32)} className={withSelected(`${btnSci} w-[72px] text-[18px]`, 32)}>
                       x²
                     </button>
-                    <button type="button" onClick={() => onFunction('√(')} className={`${btnSci} w-[72px] text-[20px]`}>
+                    <button type="button" onClick={() => onPressKey(33)} className={withSelected(`${btnSci} w-[72px] text-[20px]`, 33)}>
                       √
                     </button>
-                    <button type="button" onClick={onReciprocal} className={`${btnSci} w-[72px] text-[16px]`}>
+                    <button type="button" onClick={() => onPressKey(34)} className={withSelected(`${btnSci} w-[72px] text-[16px]`, 34)}>
                       1/x
                     </button>
-                    <button type="button" onClick={() => onAppend('!')} className={`${btnSci} w-[72px] text-[18px]`}>
+                    <button type="button" onClick={() => onPressKey(35)} className={withSelected(`${btnSci} w-[72px] text-[18px]`, 35)}>
                       n!
                     </button>
                   </div>
 
-                  {/* Row 4: 340px (5 x 63px) */}
                   <div className="w-[340px] h-[44px] flex flex-row justify-between items-center mb-[5px]">
-                    <button type="button" onClick={() => onFunction('abs(')} className={`${btnSci} w-[63px] text-[17px]`}>
+                    <button type="button" onClick={() => onPressKey(36)} className={withSelected(`${btnSci} w-[63px] text-[17px]`, 36)}>
                       |x|
                     </button>
-                    <button type="button" onClick={() => onInsertConstant('π')} className={`${btnConst} w-[63px] text-[20px]`}>
+                    <button type="button" onClick={() => onPressKey(37)} className={withSelected(`${btnConst} w-[63px] text-[20px]`, 37)}>
                       π
                     </button>
-                    <button type="button" onClick={() => onInsertConstant('e')} className={`${btnConst} w-[63px] text-[19px]`}>
+                    <button type="button" onClick={() => onPressKey(38)} className={withSelected(`${btnConst} w-[63px] text-[19px]`, 38)}>
                       e
                     </button>
-                    <button type="button" onClick={onInsertEE} className={`${btnSci} w-[63px] text-[16px] font-mono`}>
+                    <button type="button" onClick={() => onPressKey(39)} className={withSelected(`${btnSci} w-[63px] text-[16px] font-mono`, 39)}>
                       EE
                     </button>
-                    <button type="button" onClick={() => onAppend('(')} className={`${btnUtil} w-[63px] text-[20px]`}>
+                    <button type="button" onClick={() => onPressKey(40)} className={withSelected(`${btnUtil} w-[63px] text-[20px]`, 40)}>
                       (
                     </button>
                   </div>
 
-                  {/* Row 5: 252px (3 wide buttons) */}
                   <div className="w-[252px] h-[44px] flex flex-row justify-between items-center">
-                    <button type="button" onClick={() => onAppend(')')} className={`${btnUtil} w-[76px] text-[20px]`}>
+                    <button type="button" onClick={() => onPressKey(41)} className={withSelected(`${btnUtil} w-[76px] text-[20px]`, 41)}>
                       )
                     </button>
-                    <button type="button" onClick={onClearAll} className={`${btnAc} w-[76px] text-[18px]`}>
+                    <button type="button" onClick={() => onPressKey(42)} className={withSelected(`${btnAc} w-[76px] text-[18px]`, 42)}>
                       AC
                     </button>
-                    <button type="button" onClick={onEvaluate} className={`${btnEq} w-[84px] text-[24px]`}>
+                    <button type="button" onClick={() => onPressKey(43)} className={withSelected(`${btnEq} w-[84px] text-[24px]`, 43)}>
                       =
                     </button>
                   </div>

@@ -1,21 +1,36 @@
 <template>
-  <div class="watch-root" @touchstart="onTouchStart" @touchend="onTouchEnd">
-    <!-- Top Status Bar (Safe Zone y: 20..48, w: 196px) -->
+  <div
+    id="root"
+    class="watch-root"
+    focusable="true"
+    ondigitalcrown="onCrownRotate"
+    onkeydown="onKeyEvent"
+    @touchstart="onTouchStart"
+    @touchend="onTouchEnd"
+  >
+    <!-- Top Status & Quick Mode Bar (Safe Zone y: 20..48, w: 214px) -->
     <div class="status-bar">
       <div class="status-angle" onclick="toggleAngleMode">
         <text class="status-angle-txt">{{angleMode}}</text>
       </div>
-      <div class="status-mem" if="{{hasMemory}}">
-        <text class="status-mem-txt">M</text>
+      <div
+        class="status-sci {{activeTab === 'sci' ? 'status-sci-active' : ''}}"
+        onclick="toggleSciMode"
+      >
+        <text class="status-sci-txt {{activeTab === 'sci' ? 'status-sci-txt-active' : ''}}">{{activeTab === 'sci' ? '123' : 'Sci/log'}}</text>
       </div>
-      <div class="status-vib" onclick="toggleHaptics">
-        <text class="status-vib-txt {{hapticsEnabled ? 'vib-on' : 'vib-off'}}">{{hapticsEnabled ? 'ВИБ' : 'ТИХ'}}</text>
+      <div class="status-ok" onclick="confirmSelectedKey">
+        <text class="status-ok-txt">OK</text>
       </div>
     </div>
 
-    <!-- Display Zone (Safe Zone y: 50..130) -->
-    <div class="display-area">
+    <!-- Display Zone: Tap anywhere here to input the Crown-selected key -->
+    <div class="display-area" onclick="confirmSelectedKey">
       <div class="expr-row">
+        <div class="cursor-indicator">
+          <text class="cursor-mem-txt" if="{{hasMemory}}">M </text>
+          <text class="cursor-badge-txt">▶ {{selectedLabel}}</text>
+        </div>
         <text class="expr-txt" style="font-size: {{exprFontSize}}px;">{{expression || '0'}}</text>
       </div>
       <div class="result-row">
@@ -26,7 +41,7 @@
       </div>
     </div>
 
-    <!-- Mode Switcher Tabs (Safe Zone y: 132..166, w: 376px) -->
+    <!-- Mode Switcher Tabs (Safe Zone y: 132..166, w: 372px) -->
     <div class="tab-bar">
       <input
         type="button"
@@ -37,7 +52,7 @@
       <input
         type="button"
         class="tab-btn {{activeTab === 'sci' ? 'tab-active' : ''}}"
-        value="f(x)"
+        value="Sci/log"
         onclick="switchTab('sci')"
       />
       <input
@@ -54,75 +69,75 @@
       />
     </div>
 
-    <!-- TAB 1: BASIC KEYPAD (Tapered rows for 466px round bezel) -->
-    <div class="keypad" if="{{activeTab === 'basic'}}">
+    <!-- TAB 1: BASIC KEYPAD (Crown indices 0..20, tapered for 466px bezel) -->
+    <div id="keypadBasic" class="keypad" if="{{activeTab === 'basic'}}">
       <div class="row row-1">
-        <input type="button" class="btn btn-b5 btn-ac" value="AC" onclick="onClearAll" />
-        <input type="button" class="btn btn-b5 btn-util" value="⌫" onclick="onBackspace" />
-        <input type="button" class="btn btn-b5 btn-util" value="( )" onclick="onSmartParen" />
-        <input type="button" class="btn btn-b5 btn-util" value="%" onclick="onAppend('%')" />
-        <input type="button" class="btn btn-b5 btn-op" value="÷" onclick="onOperator('÷')" />
+        <input type="button" class="btn btn-b5 btn-ac {{selectedIndex === 0 ? 'btn-selected' : ''}}" value="AC" onclick="onPressKey(0)" />
+        <input type="button" class="btn btn-b5 btn-util {{selectedIndex === 1 ? 'btn-selected' : ''}}" value="⌫" onclick="onPressKey(1)" />
+        <input type="button" class="btn btn-b5 btn-util {{selectedIndex === 2 ? 'btn-selected' : ''}}" value="( )" onclick="onPressKey(2)" />
+        <input type="button" class="btn btn-b5 btn-util {{selectedIndex === 3 ? 'btn-selected' : ''}}" value="%" onclick="onPressKey(3)" />
+        <input type="button" class="btn btn-b5 btn-op {{selectedIndex === 4 ? 'btn-selected' : ''}}" value="÷" onclick="onPressKey(4)" />
       </div>
       <div class="row row-2">
-        <input type="button" class="btn btn-b4-2 btn-num" value="7" onclick="onDigit('7')" />
-        <input type="button" class="btn btn-b4-2 btn-num" value="8" onclick="onDigit('8')" />
-        <input type="button" class="btn btn-b4-2 btn-num" value="9" onclick="onDigit('9')" />
-        <input type="button" class="btn btn-b4-2 btn-op" value="×" onclick="onOperator('×')" />
+        <input type="button" class="btn btn-b4-2 btn-num {{selectedIndex === 5 ? 'btn-selected' : ''}}" value="7" onclick="onPressKey(5)" />
+        <input type="button" class="btn btn-b4-2 btn-num {{selectedIndex === 6 ? 'btn-selected' : ''}}" value="8" onclick="onPressKey(6)" />
+        <input type="button" class="btn btn-b4-2 btn-num {{selectedIndex === 7 ? 'btn-selected' : ''}}" value="9" onclick="onPressKey(7)" />
+        <input type="button" class="btn btn-b4-2 btn-op {{selectedIndex === 8 ? 'btn-selected' : ''}}" value="×" onclick="onPressKey(8)" />
       </div>
       <div class="row row-3">
-        <input type="button" class="btn btn-b4-3 btn-num" value="4" onclick="onDigit('4')" />
-        <input type="button" class="btn btn-b4-3 btn-num" value="5" onclick="onDigit('5')" />
-        <input type="button" class="btn btn-b4-3 btn-num" value="6" onclick="onDigit('6')" />
-        <input type="button" class="btn btn-b4-3 btn-op" value="-" onclick="onOperator('-')" />
+        <input type="button" class="btn btn-b4-3 btn-num {{selectedIndex === 9 ? 'btn-selected' : ''}}" value="4" onclick="onPressKey(9)" />
+        <input type="button" class="btn btn-b4-3 btn-num {{selectedIndex === 10 ? 'btn-selected' : ''}}" value="5" onclick="onPressKey(10)" />
+        <input type="button" class="btn btn-b4-3 btn-num {{selectedIndex === 11 ? 'btn-selected' : ''}}" value="6" onclick="onPressKey(11)" />
+        <input type="button" class="btn btn-b4-3 btn-op {{selectedIndex === 12 ? 'btn-selected' : ''}}" value="-" onclick="onPressKey(12)" />
       </div>
       <div class="row row-4">
-        <input type="button" class="btn btn-b4-4 btn-num" value="1" onclick="onDigit('1')" />
-        <input type="button" class="btn btn-b4-4 btn-num" value="2" onclick="onDigit('2')" />
-        <input type="button" class="btn btn-b4-4 btn-num" value="3" onclick="onDigit('3')" />
-        <input type="button" class="btn btn-b4-4 btn-op" value="+" onclick="onOperator('+')" />
+        <input type="button" class="btn btn-b4-4 btn-num {{selectedIndex === 13 ? 'btn-selected' : ''}}" value="1" onclick="onPressKey(13)" />
+        <input type="button" class="btn btn-b4-4 btn-num {{selectedIndex === 14 ? 'btn-selected' : ''}}" value="2" onclick="onPressKey(14)" />
+        <input type="button" class="btn btn-b4-4 btn-num {{selectedIndex === 15 ? 'btn-selected' : ''}}" value="3" onclick="onPressKey(15)" />
+        <input type="button" class="btn btn-b4-4 btn-op {{selectedIndex === 16 ? 'btn-selected' : ''}}" value="+" onclick="onPressKey(16)" />
       </div>
       <div class="row row-5">
-        <input type="button" class="btn btn-b4-5 btn-util" value="±" onclick="onToggleSign" />
-        <input type="button" class="btn btn-b4-5 btn-num" value="0" onclick="onDigit('0')" />
-        <input type="button" class="btn btn-b4-5 btn-num" value="." onclick="onDecimal" />
-        <input type="button" class="btn btn-b4-5-eq btn-eq" value="=" onclick="onEvaluate" />
+        <input type="button" class="btn btn-b4-5 btn-util {{selectedIndex === 17 ? 'btn-selected' : ''}}" value="±" onclick="onPressKey(17)" />
+        <input type="button" class="btn btn-b4-5 btn-num {{selectedIndex === 18 ? 'btn-selected' : ''}}" value="0" onclick="onPressKey(18)" />
+        <input type="button" class="btn btn-b4-5 btn-num {{selectedIndex === 19 ? 'btn-selected' : ''}}" value="." onclick="onPressKey(19)" />
+        <input type="button" class="btn btn-b4-5-eq btn-eq {{selectedIndex === 20 ? 'btn-selected' : ''}}" value="=" onclick="onPressKey(20)" />
       </div>
     </div>
 
-    <!-- TAB 2: SCIENTIFIC KEYPAD -->
-    <div class="keypad" if="{{activeTab === 'sci'}}">
+    <!-- TAB 2: SCIENTIFIC KEYPAD (Crown indices 21..43) -->
+    <div id="keypadSci" class="keypad" if="{{activeTab === 'sci'}}">
       <div class="row row-1">
-        <input type="button" class="btn btn-s5-1 btn-sci" value="sin" onclick="onFunction('sin(')" />
-        <input type="button" class="btn btn-s5-1 btn-sci" value="cos" onclick="onFunction('cos(')" />
-        <input type="button" class="btn btn-s5-1 btn-sci" value="tan" onclick="onFunction('tan(')" />
-        <input type="button" class="btn btn-s5-1 btn-mode" value="{{angleMode}}" onclick="toggleAngleMode" />
-        <input type="button" class="btn btn-s5-1 btn-util" value="⌫" onclick="onBackspace" />
+        <input type="button" class="btn btn-s5-1 btn-sci {{selectedIndex === 21 ? 'btn-selected' : ''}}" value="sin" onclick="onPressKey(21)" />
+        <input type="button" class="btn btn-s5-1 btn-sci {{selectedIndex === 22 ? 'btn-selected' : ''}}" value="cos" onclick="onPressKey(22)" />
+        <input type="button" class="btn btn-s5-1 btn-sci {{selectedIndex === 23 ? 'btn-selected' : ''}}" value="tan" onclick="onPressKey(23)" />
+        <input type="button" class="btn btn-s5-1 btn-mode {{selectedIndex === 24 ? 'btn-selected' : ''}}" value="{{angleMode}}" onclick="onPressKey(24)" />
+        <input type="button" class="btn btn-s5-1 btn-util {{selectedIndex === 25 ? 'btn-selected' : ''}}" value="⌫" onclick="onPressKey(25)" />
       </div>
       <div class="row row-2">
-        <input type="button" class="btn btn-s5-2 btn-sci" value="asin" onclick="onFunction('asin(')" />
-        <input type="button" class="btn btn-s5-2 btn-sci" value="acos" onclick="onFunction('acos(')" />
-        <input type="button" class="btn btn-s5-2 btn-sci" value="atan" onclick="onFunction('atan(')" />
-        <input type="button" class="btn btn-s5-2 btn-sci" value="ln" onclick="onFunction('ln(')" />
-        <input type="button" class="btn btn-s5-2 btn-sci" value="log" onclick="onFunction('log(')" />
+        <input type="button" class="btn btn-s5-2 btn-sci {{selectedIndex === 26 ? 'btn-selected' : ''}}" value="asin" onclick="onPressKey(26)" />
+        <input type="button" class="btn btn-s5-2 btn-sci {{selectedIndex === 27 ? 'btn-selected' : ''}}" value="acos" onclick="onPressKey(27)" />
+        <input type="button" class="btn btn-s5-2 btn-sci {{selectedIndex === 28 ? 'btn-selected' : ''}}" value="atan" onclick="onPressKey(28)" />
+        <input type="button" class="btn btn-s5-2 btn-sci {{selectedIndex === 29 ? 'btn-selected' : ''}}" value="ln" onclick="onPressKey(29)" />
+        <input type="button" class="btn btn-s5-2 btn-sci {{selectedIndex === 30 ? 'btn-selected' : ''}}" value="log" onclick="onPressKey(30)" />
       </div>
       <div class="row row-3">
-        <input type="button" class="btn btn-s5-3 btn-sci" value="x^y" onclick="onOperator('^')" />
-        <input type="button" class="btn btn-s5-3 btn-sci" value="x²" onclick="onSquare" />
-        <input type="button" class="btn btn-s5-3 btn-sci" value="√" onclick="onFunction('√(')" />
-        <input type="button" class="btn btn-s5-3 btn-sci" value="1/x" onclick="onReciprocal" />
-        <input type="button" class="btn btn-s5-3 btn-sci" value="n!" onclick="onAppend('!')" />
+        <input type="button" class="btn btn-s5-3 btn-sci {{selectedIndex === 31 ? 'btn-selected' : ''}}" value="x^y" onclick="onPressKey(31)" />
+        <input type="button" class="btn btn-s5-3 btn-sci {{selectedIndex === 32 ? 'btn-selected' : ''}}" value="x²" onclick="onPressKey(32)" />
+        <input type="button" class="btn btn-s5-3 btn-sci {{selectedIndex === 33 ? 'btn-selected' : ''}}" value="√" onclick="onPressKey(33)" />
+        <input type="button" class="btn btn-s5-3 btn-sci {{selectedIndex === 34 ? 'btn-selected' : ''}}" value="1/x" onclick="onPressKey(34)" />
+        <input type="button" class="btn btn-s5-3 btn-sci {{selectedIndex === 35 ? 'btn-selected' : ''}}" value="n!" onclick="onPressKey(35)" />
       </div>
       <div class="row row-4">
-        <input type="button" class="btn btn-s5-4 btn-sci" value="|x|" onclick="onFunction('abs(')" />
-        <input type="button" class="btn btn-s5-4 btn-const" value="π" onclick="onInsertConstant('π')" />
-        <input type="button" class="btn btn-s5-4 btn-const" value="e" onclick="onInsertConstant('e')" />
-        <input type="button" class="btn btn-s5-4 btn-sci" value="EE" onclick="onInsertEE" />
-        <input type="button" class="btn btn-s5-4 btn-util" value="(" onclick="onAppend('(')" />
+        <input type="button" class="btn btn-s5-4 btn-sci {{selectedIndex === 36 ? 'btn-selected' : ''}}" value="|x|" onclick="onPressKey(36)" />
+        <input type="button" class="btn btn-s5-4 btn-const {{selectedIndex === 37 ? 'btn-selected' : ''}}" value="π" onclick="onPressKey(37)" />
+        <input type="button" class="btn btn-s5-4 btn-const {{selectedIndex === 38 ? 'btn-selected' : ''}}" value="e" onclick="onPressKey(38)" />
+        <input type="button" class="btn btn-s5-4 btn-sci {{selectedIndex === 39 ? 'btn-selected' : ''}}" value="EE" onclick="onPressKey(39)" />
+        <input type="button" class="btn btn-s5-4 btn-util {{selectedIndex === 40 ? 'btn-selected' : ''}}" value="(" onclick="onPressKey(40)" />
       </div>
       <div class="row row-5">
-        <input type="button" class="btn btn-s3-5 btn-util" value=")" onclick="onAppend(')')" />
-        <input type="button" class="btn btn-s3-5 btn-ac" value="AC" onclick="onClearAll" />
-        <input type="button" class="btn btn-s3-5-eq btn-eq" value="=" onclick="onEvaluate" />
+        <input type="button" class="btn btn-s3-5 btn-util {{selectedIndex === 41 ? 'btn-selected' : ''}}" value=")" onclick="onPressKey(41)" />
+        <input type="button" class="btn btn-s3-5 btn-ac {{selectedIndex === 42 ? 'btn-selected' : ''}}" value="AC" onclick="onPressKey(42)" />
+        <input type="button" class="btn btn-s3-5-eq btn-eq {{selectedIndex === 43 ? 'btn-selected' : ''}}" value="=" onclick="onPressKey(43)" />
       </div>
     </div>
 
@@ -217,9 +232,61 @@ const STORAGE_MEMORY = 's5calc_memory_v1'
 const STORAGE_SETTINGS = 's5calc_settings_v1'
 const MAX_HISTORY = 30
 
+// Flat ordered list of all 44 Basic + Scientific buttons navigable via Digital Crown
+const CROWN_KEYS = [
+  // Basic keypad (0..20)
+  { id: 'ac', label: 'AC', tab: 'basic', row: 0, action: 'clear' },
+  { id: 'bksp', label: '⌫', tab: 'basic', row: 0, action: 'backspace' },
+  { id: 'paren', label: '( )', tab: 'basic', row: 0, action: 'smartParen' },
+  { id: 'pct', label: '%', tab: 'basic', row: 0, action: 'append', arg: '%' },
+  { id: 'div', label: '÷', tab: 'basic', row: 0, action: 'op', arg: '÷' },
+  { id: '7', label: '7', tab: 'basic', row: 1, action: 'digit', arg: '7' },
+  { id: '8', label: '8', tab: 'basic', row: 1, action: 'digit', arg: '8' },
+  { id: '9', label: '9', tab: 'basic', row: 1, action: 'digit', arg: '9' },
+  { id: 'mul', label: '×', tab: 'basic', row: 1, action: 'op', arg: '×' },
+  { id: '4', label: '4', tab: 'basic', row: 2, action: 'digit', arg: '4' },
+  { id: '5', label: '5', tab: 'basic', row: 2, action: 'digit', arg: '5' },
+  { id: '6', label: '6', tab: 'basic', row: 2, action: 'digit', arg: '6' },
+  { id: 'sub', label: '-', tab: 'basic', row: 2, action: 'op', arg: '-' },
+  { id: '1', label: '1', tab: 'basic', row: 3, action: 'digit', arg: '1' },
+  { id: '2', label: '2', tab: 'basic', row: 3, action: 'digit', arg: '2' },
+  { id: '3', label: '3', tab: 'basic', row: 3, action: 'digit', arg: '3' },
+  { id: 'add', label: '+', tab: 'basic', row: 3, action: 'op', arg: '+' },
+  { id: 'sign', label: '±', tab: 'basic', row: 4, action: 'sign' },
+  { id: '0', label: '0', tab: 'basic', row: 4, action: 'digit', arg: '0' },
+  { id: 'dot', label: '.', tab: 'basic', row: 4, action: 'decimal' },
+  { id: 'eq', label: '=', tab: 'basic', row: 4, action: 'eval' },
+  // Scientific keypad (21..43)
+  { id: 'sin', label: 'sin', tab: 'sci', row: 0, action: 'fn', arg: 'sin(' },
+  { id: 'cos', label: 'cos', tab: 'sci', row: 0, action: 'fn', arg: 'cos(' },
+  { id: 'tan', label: 'tan', tab: 'sci', row: 0, action: 'fn', arg: 'tan(' },
+  { id: 'angle', label: 'DEG/RAD', tab: 'sci', row: 0, action: 'angle' },
+  { id: 'sci_bksp', label: '⌫', tab: 'sci', row: 0, action: 'backspace' },
+  { id: 'asin', label: 'asin', tab: 'sci', row: 1, action: 'fn', arg: 'asin(' },
+  { id: 'acos', label: 'acos', tab: 'sci', row: 1, action: 'fn', arg: 'acos(' },
+  { id: 'atan', label: 'atan', tab: 'sci', row: 1, action: 'fn', arg: 'atan(' },
+  { id: 'ln', label: 'ln', tab: 'sci', row: 1, action: 'fn', arg: 'ln(' },
+  { id: 'log', label: 'log', tab: 'sci', row: 1, action: 'fn', arg: 'log(' },
+  { id: 'pow', label: 'x^y', tab: 'sci', row: 2, action: 'op', arg: '^' },
+  { id: 'sq', label: 'x²', tab: 'sci', row: 2, action: 'square' },
+  { id: 'sqrt', label: '√', tab: 'sci', row: 2, action: 'fn', arg: '√(' },
+  { id: 'inv', label: '1/x', tab: 'sci', row: 2, action: 'reciprocal' },
+  { id: 'fact', label: 'n!', tab: 'sci', row: 2, action: 'append', arg: '!' },
+  { id: 'abs', label: '|x|', tab: 'sci', row: 3, action: 'fn', arg: 'abs(' },
+  { id: 'pi', label: 'π', tab: 'sci', row: 3, action: 'const', arg: 'π' },
+  { id: 'e', label: 'e', tab: 'sci', row: 3, action: 'const', arg: 'e' },
+  { id: 'ee', label: 'EE', tab: 'sci', row: 3, action: 'ee' },
+  { id: 'lparen', label: '(', tab: 'sci', row: 3, action: 'append', arg: '(' },
+  { id: 'rparen', label: ')', tab: 'sci', row: 4, action: 'append', arg: ')' },
+  { id: 'sci_ac', label: 'AC', tab: 'sci', row: 4, action: 'clear' },
+  { id: 'sci_eq', label: '=', tab: 'sci', row: 4, action: 'eval' }
+]
+
 export default {
   private: {
     activeTab: 'basic',
+    selectedIndex: 5,
+    selectedLabel: '7',
     expression: '',
     displayPreview: '',
     errorText: '',
@@ -231,15 +298,187 @@ export default {
     memoryDisplay: '0',
     history: [],
     constantsList: PHYSICAL_CONSTANTS,
-    exprFontSize: 28,
-    resultFontSize: 38,
+    exprFontSize: 27,
+    resultFontSize: 36,
     touchStartX: 0,
     touchStartY: 0
   },
 
   onInit() {
     this.loadPersistedState()
+    this.syncSelectedLabel()
     this.updateFontSizes()
+  },
+
+  onShow() {
+    this.focusRoot()
+  },
+
+  onReady() {
+    this.focusRoot()
+  },
+
+  focusRoot() {
+    try {
+      const rootEl = this.$element('root')
+      if (rootEl && typeof rootEl.focus === 'function') {
+        rootEl.focus()
+      }
+    } catch (e) {
+      // Ignore if element focus is unavailable
+    }
+  },
+
+  syncSelectedLabel() {
+    const item = CROWN_KEYS[this.selectedIndex]
+    if (!item) {
+      this.selectedLabel = ''
+      return
+    }
+    this.selectedLabel = item.action === 'angle' ? this.angleMode : item.label
+  },
+
+  onCrownRotate(evt) {
+    if (evt && typeof evt.stopPropagation === 'function') {
+      evt.stopPropagation()
+    }
+    let delta = 0
+    if (evt) {
+      if (typeof evt.changeValue === 'number') {
+        delta = evt.changeValue
+      } else if (evt.detail && typeof evt.detail.changeValue === 'number') {
+        delta = evt.detail.changeValue
+      } else if (typeof evt.delta === 'number') {
+        delta = evt.delta
+      } else if (evt.detail && typeof evt.detail.delta === 'number') {
+        delta = evt.detail.delta
+      } else if (typeof evt.degree === 'number') {
+        delta = evt.degree
+      } else if (evt.detail && typeof evt.detail.degree === 'number') {
+        delta = evt.detail.degree
+      } else if (evt.direction === 'up') {
+        delta = -1
+      } else if (evt.direction === 'down') {
+        delta = 1
+      }
+    }
+    if (delta === 0) return
+
+    const step = delta > 0 ? 1 : -1
+    const total = CROWN_KEYS.length
+    const nextIndex = (this.selectedIndex + step + total) % total
+    this.selectedIndex = nextIndex
+
+    const target = CROWN_KEYS[nextIndex]
+    if (target) {
+      if (this.activeTab !== target.tab) {
+        this.activeTab = target.tab
+      }
+      this.autoScrollToKey(target)
+    }
+    this.syncSelectedLabel()
+    this.vibrate()
+    this.focusRoot()
+  },
+
+  autoScrollToKey(keyItem) {
+    try {
+      const containerId = keyItem.tab === 'sci' ? 'keypadSci' : 'keypadBasic'
+      const el = this.$element(containerId)
+      if (el && typeof el.scrollTo === 'function') {
+        el.scrollTo({ top: keyItem.row * 49, behavior: 'smooth' })
+      }
+    } catch (e) {
+      // Keypad rows fit natively inside 466x466 without overflow
+    }
+  },
+
+  // Press / select ONLY: inputs the currently highlighted key without advancing selectedIndex
+  confirmSelectedKey() {
+    this.onPressKey(this.selectedIndex)
+  },
+
+  // Hardware keydown confirm (Enter / DPAD_CENTER / crown click if passed through by OS)
+  onKeyEvent(evt) {
+    if (!evt) return
+    const keyCode = evt.keyCode !== undefined ? evt.keyCode : (evt.code !== undefined ? evt.code : null)
+    const keyName = evt.key || evt.code || ''
+    const isConfirm =
+      keyCode === 13 ||
+      keyCode === 23 ||
+      keyCode === 66 ||
+      keyCode === 272 ||
+      keyName === 'Enter' ||
+      keyName === 'NumpadEnter' ||
+      keyName === 'DPAD_CENTER' ||
+      keyName === 'Select'
+    if (isConfirm) {
+      if (typeof evt.stopPropagation === 'function') {
+        evt.stopPropagation()
+      }
+      this.confirmSelectedKey()
+    }
+  },
+
+  // Direct touch on any button OR confirmSelectedKey(): moves cursor to index and executes it
+  onPressKey(index) {
+    const idx = Number(index)
+    const item = CROWN_KEYS[idx]
+    if (!item) return
+
+    this.selectedIndex = idx
+    this.syncSelectedLabel()
+
+    if (item.action === 'digit') {
+      this.onDigit(item.arg)
+    } else if (item.action === 'decimal') {
+      this.onDecimal()
+    } else if (item.action === 'op') {
+      this.onOperator(item.arg)
+    } else if (item.action === 'append') {
+      this.onAppend(item.arg)
+    } else if (item.action === 'fn') {
+      this.onFunction(item.arg)
+    } else if (item.action === 'const') {
+      this.onInsertConstant(item.arg)
+    } else if (item.action === 'ee') {
+      this.onInsertEE()
+    } else if (item.action === 'square') {
+      this.onSquare()
+    } else if (item.action === 'reciprocal') {
+      this.onReciprocal()
+    } else if (item.action === 'smartParen') {
+      this.onSmartParen()
+    } else if (item.action === 'sign') {
+      this.onToggleSign()
+    } else if (item.action === 'backspace') {
+      this.onBackspace()
+    } else if (item.action === 'clear') {
+      this.onClearAll()
+    } else if (item.action === 'eval') {
+      this.onEvaluate()
+    } else if (item.action === 'angle') {
+      this.toggleAngleMode()
+    }
+
+    this.focusRoot()
+  },
+
+  toggleSciMode() {
+    this.vibrate()
+    if (this.activeTab === 'sci') {
+      this.activeTab = 'basic'
+      if (this.selectedIndex >= 21) {
+        this.selectedIndex = 5
+      }
+    } else {
+      this.activeTab = 'sci'
+      if (this.selectedIndex < 21) {
+        this.selectedIndex = 30
+      }
+    }
+    this.syncSelectedLabel()
+    this.focusRoot()
   },
 
   vibrate() {
@@ -295,6 +534,7 @@ export default {
             if (typeof parsed.hapticsEnabled === 'boolean') {
               self.hapticsEnabled = parsed.hapticsEnabled
             }
+            self.syncSelectedLabel()
           } catch (e) {}
         }
       }
@@ -352,13 +592,23 @@ export default {
   switchTab(tab) {
     this.vibrate()
     this.activeTab = tab
+    if (tab === 'basic' && this.selectedIndex >= 21) {
+      this.selectedIndex = 5
+      this.syncSelectedLabel()
+    } else if (tab === 'sci' && this.selectedIndex < 21) {
+      this.selectedIndex = 30
+      this.syncSelectedLabel()
+    }
+    this.focusRoot()
   },
 
   toggleAngleMode() {
     this.vibrate()
     this.angleMode = this.angleMode === 'DEG' ? 'RAD' : 'DEG'
+    this.syncSelectedLabel()
     this.saveSettings()
     this.recomputeLivePreview()
+    this.focusRoot()
   },
 
   toggleHaptics() {
@@ -367,13 +617,14 @@ export default {
       this.vibrate()
     }
     this.saveSettings()
+    this.focusRoot()
   },
 
   updateFontSizes() {
     const exprLen = (this.expression || '0').length
     if (exprLen > 24) this.exprFontSize = 18
     else if (exprLen > 16) this.exprFontSize = 22
-    else this.exprFontSize = 27
+    else this.exprFontSize = 26
 
     const resText = this.errorText || this.displayPreview || ''
     const resLen = resText.length
@@ -499,6 +750,7 @@ export default {
   onPickConstant(symbol) {
     this.onInsertConstant(symbol)
     this.activeTab = 'basic'
+    this.focusRoot()
   },
 
   onInsertEE() {
@@ -604,6 +856,7 @@ export default {
     this.hasMemory = false
     this.memoryDisplay = '0'
     this.saveMemory()
+    this.focusRoot()
   },
 
   onMemoryRecall() {
@@ -618,6 +871,7 @@ export default {
     }
     this.recomputeLivePreview()
     this.activeTab = 'basic'
+    this.focusRoot()
   },
 
   onMemoryAdd() {
@@ -628,6 +882,7 @@ export default {
     this.hasMemory = true
     this.memoryDisplay = formatResult(this.memoryValue)
     this.saveMemory()
+    this.focusRoot()
   },
 
   onMemorySub() {
@@ -638,6 +893,7 @@ export default {
     this.hasMemory = true
     this.memoryDisplay = formatResult(this.memoryValue)
     this.saveMemory()
+    this.focusRoot()
   },
 
   useHistoryResult(resultStr) {
@@ -650,6 +906,7 @@ export default {
     this.isResultFinal = false
     this.recomputeLivePreview()
     this.activeTab = 'basic'
+    this.focusRoot()
   },
 
   useHistoryExpr(exprStr) {
@@ -658,12 +915,14 @@ export default {
     this.isResultFinal = false
     this.recomputeLivePreview()
     this.activeTab = 'basic'
+    this.focusRoot()
   },
 
   onClearHistory() {
     this.vibrate()
     this.history = []
     this.saveHistory()
+    this.focusRoot()
   }
 }
 </script>
@@ -680,8 +939,8 @@ export default {
 }
 
 .status-bar {
-  width: 196px;
-  height: 26px;
+  width: 214px;
+  height: 28px;
   display: flex;
   flex-direction: row;
   justify-content: space-between;
@@ -690,9 +949,9 @@ export default {
 }
 
 .status-angle {
-  width: 58px;
-  height: 24px;
-  border-radius: 12px;
+  width: 56px;
+  height: 26px;
+  border-radius: 13px;
   background-color: #161b26;
   display: flex;
   justify-content: center;
@@ -701,52 +960,56 @@ export default {
 
 .status-angle-txt {
   color: #38bdf8;
-  font-size: 14px;
-  font-weight: bold;
-}
-
-.status-mem {
-  width: 30px;
-  height: 24px;
-  border-radius: 12px;
-  background-color: #3b2808;
-  display: flex;
-  justify-content: center;
-  align-items: center;
-}
-
-.status-mem-txt {
-  color: #fbbf24;
-  font-size: 14px;
-  font-weight: bold;
-}
-
-.status-vib {
-  width: 58px;
-  height: 24px;
-  border-radius: 12px;
-  background-color: #161b26;
-  display: flex;
-  justify-content: center;
-  align-items: center;
-}
-
-.status-vib-txt {
   font-size: 13px;
   font-weight: bold;
 }
 
-.vib-on {
-  color: #34d399;
+.status-sci {
+  width: 88px;
+  height: 26px;
+  border-radius: 13px;
+  background-color: #112433;
+  border-width: 1px;
+  border-color: #38bdf8;
+  display: flex;
+  justify-content: center;
+  align-items: center;
 }
 
-.vib-off {
-  color: #64748b;
+.status-sci-active {
+  background-color: #38bdf8;
+  border-color: #ffffff;
+}
+
+.status-sci-txt {
+  color: #38bdf8;
+  font-size: 13px;
+  font-weight: bold;
+}
+
+.status-sci-txt-active {
+  color: #000000;
+}
+
+.status-ok {
+  width: 56px;
+  height: 26px;
+  border-radius: 13px;
+  background-color: #f59e0b;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
+.status-ok-txt {
+  color: #000000;
+  font-size: 13px;
+  font-weight: bold;
 }
 
 .display-area {
   width: 344px;
-  height: 78px;
+  height: 76px;
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
@@ -757,15 +1020,43 @@ export default {
 }
 
 .expr-row {
-  width: 320px;
+  width: 328px;
   height: 32px;
   display: flex;
   flex-direction: row;
-  justify-content: flex-end;
+  justify-content: space-between;
   align-items: center;
 }
 
+.cursor-indicator {
+  height: 24px;
+  border-radius: 12px;
+  background-color: #112433;
+  border-width: 1px;
+  border-color: #38bdf8;
+  padding-left: 8px;
+  padding-right: 8px;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  margin-right: 8px;
+}
+
+.cursor-mem-txt {
+  color: #fbbf24;
+  font-size: 12px;
+  font-weight: bold;
+}
+
+.cursor-badge-txt {
+  color: #38bdf8;
+  font-size: 12px;
+  font-weight: bold;
+  lines: 1;
+}
+
 .expr-txt {
+  flex: 1;
   color: #e2e8f0;
   text-align: right;
   lines: 1;
@@ -820,7 +1111,7 @@ export default {
   border-radius: 14px;
   background-color: transparent;
   color: #94a3b8;
-  font-size: 15px;
+  font-size: 14px;
   font-weight: bold;
   text-align: center;
 }
@@ -973,6 +1264,13 @@ export default {
 .btn-const {
   background-color: #1d263b;
   color: #a5f3fc;
+}
+
+.btn-selected {
+  border-width: 3px;
+  border-color: #ffffff;
+  background-color: #0284c7;
+  color: #ffffff;
 }
 
 .panel-box {
