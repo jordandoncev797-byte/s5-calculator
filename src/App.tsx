@@ -13,11 +13,10 @@ import {
   deleteLastToken,
   evaluateExpression,
   formatResult,
-  getSmartParenthesis,
   toggleSign,
 } from './engine/mathEngine';
-import { CROWN_KEYS } from './engine/crownKeys';
-import { HistoryItem, WatchSimulator, WatchTab } from './components/WatchSimulator';
+import { CROWN_KEYS, KEY_ROW_HEIGHT, SCI_START_INDEX } from './engine/crownKeys';
+import { HistoryItem, WatchSimulator, WatchView } from './components/WatchSimulator';
 import { VelaCodeInspector } from './components/VelaCodeInspector';
 import { FormulaTestSuite } from './components/FormulaTestSuite';
 import { GithubRpkGuide } from './components/GithubRpkGuide';
@@ -42,9 +41,10 @@ const QUICK_PRESETS: Array<{ label: string; expr: string; mode?: AngleMode; desc
 
 export default function App() {
   const [page, setPage] = useState<AppPage>('simulator');
-  const [activeTab, setActiveTab] = useState<WatchTab>('basic');
-  const [selectedIndex, setSelectedIndex] = useState<number>(5);
-  const [crownDebug, setCrownDebug] = useState<string>('Crown: 0');
+  const [activeView, setActiveView] = useState<WatchView>('calc');
+  const [selectedIndex, setSelectedIndex] = useState<number>(0);
+  const [scrollDebug, setScrollDebug] = useState<string>('Y:0');
+  const [programmaticScrollSignal, setProgrammaticScrollSignal] = useState<number>(0);
   const [expression, setExpression] = useState<string>('');
   const [displayPreview, setDisplayPreview] = useState<string>('');
   const [errorText, setErrorText] = useState<string>('');
@@ -167,52 +167,48 @@ export default function App() {
 
   const memoryDisplay = useMemo(() => formatResult(memoryValue), [memoryValue]);
   const selectedKey = CROWN_KEYS[selectedIndex];
-  const selectedLabel = selectedKey
-    ? selectedKey.action === 'angle'
-      ? angleMode
-      : selectedKey.label
-    : '';
+  const selectedLabel = selectedKey ? selectedKey.label : '';
 
-  const handleSwitchTab = useCallback(
-    (tab: WatchTab) => {
-      triggerHaptic();
-      setActiveTab(tab);
-      if (tab === 'basic') {
-        setSelectedIndex((prev) => (prev >= 21 ? 5 : prev));
-      } else if (tab === 'sci') {
-        setSelectedIndex((prev) => (prev < 21 ? 30 : prev));
-      }
+  const handleSelectIndexFromScroll = useCallback(
+    (nextIdx: number, scrollY: number) => {
+      setScrollDebug(`Y:${Math.round(scrollY)}`);
+      setSelectedIndex((prev) => {
+        if (prev !== nextIdx) {
+          triggerHaptic();
+        }
+        return nextIdx;
+      });
     },
     [triggerHaptic]
   );
 
-  const handleToggleSciMode = useCallback(() => {
-    triggerHaptic();
-    if (activeTab === 'sci') {
-      setActiveTab('basic');
-      setSelectedIndex((prev) => (prev >= 21 ? 5 : prev));
-    } else {
-      setActiveTab('sci');
-      setSelectedIndex((prev) => (prev < 21 ? 30 : prev));
-    }
-  }, [activeTab, triggerHaptic]);
-
-  const handleCrownStep = useCallback(
-    (delta: number) => {
-      setCrownDebug(`Crown: ${delta}`);
-      if (delta === 0) return;
-      const step = delta > 0 ? 1 : -1;
-      setSelectedIndex((prev) => {
-        const next = (prev + step + CROWN_KEYS.length) % CROWN_KEYS.length;
-        const target = CROWN_KEYS[next];
-        if (target) {
-          setActiveTab(target.tab);
-        }
-        return next;
-      });
+  const handleJumpToIndex = useCallback(
+    (targetIdx: number) => {
+      const clamped = Math.max(0, Math.min(CROWN_KEYS.length - 1, targetIdx));
+      setSelectedIndex(clamped);
+      setScrollDebug(`Y:${clamped * KEY_ROW_HEIGHT}`);
+      setProgrammaticScrollSignal((s) => s + 1);
       triggerHaptic();
     },
     [triggerHaptic]
+  );
+
+  const handleCrownStep = useCallback(
+    (delta: number) => {
+      if (delta === 0) return;
+      if (activeView !== 'calc') {
+        setActiveView('calc');
+      }
+      const step = delta > 0 ? 1 : -1;
+      setSelectedIndex((prev) => {
+        const next = Math.max(0, Math.min(CROWN_KEYS.length - 1, prev + step));
+        setScrollDebug(`Y:${next * KEY_ROW_HEIGHT}`);
+        return next;
+      });
+      setProgrammaticScrollSignal((s) => s + 1);
+      triggerHaptic();
+    },
+    [activeView, triggerHaptic]
   );
 
   const handleToggleAngleMode = useCallback(() => {
@@ -327,7 +323,7 @@ export default function App() {
   const handlePickConstant = useCallback(
     (symbol: string) => {
       handleInsertConstant(symbol);
-      setActiveTab('basic');
+      setActiveView('calc');
     },
     [handleInsertConstant]
   );
@@ -355,16 +351,6 @@ export default function App() {
     setExpression(next);
     recomputePreview(next);
   }, [expression, recomputePreview, triggerHaptic]);
-
-  const handleSmartParen = useCallback(() => {
-    triggerHaptic();
-    const next = isResultFinal
-      ? `(${expression})`
-      : expression + getSmartParenthesis(expression);
-    setIsResultFinal(false);
-    setExpression(next);
-    recomputePreview(next);
-  }, [expression, isResultFinal, recomputePreview, triggerHaptic]);
 
   const handleToggleSign = useCallback(() => {
     triggerHaptic();
@@ -412,11 +398,10 @@ export default function App() {
     setIsResultFinal(true);
   }, [angleMode, expression, triggerHaptic]);
 
-  const handlePressKey = useCallback(
+  const executeKeyAt = useCallback(
     (index: number) => {
       const item = CROWN_KEYS[index];
       if (!item) return;
-      setSelectedIndex(index);
 
       switch (item.action) {
         case 'digit':
@@ -446,9 +431,6 @@ export default function App() {
         case 'reciprocal':
           handleReciprocal();
           break;
-        case 'smartParen':
-          handleSmartParen();
-          break;
         case 'sign':
           handleToggleSign();
           break;
@@ -460,9 +442,6 @@ export default function App() {
           break;
         case 'eval':
           handleEvaluate();
-          break;
-        case 'angle':
-          handleToggleAngleMode();
           break;
       }
     },
@@ -478,16 +457,22 @@ export default function App() {
       handleInsertEE,
       handleOperator,
       handleReciprocal,
-      handleSmartParen,
       handleSquare,
-      handleToggleAngleMode,
       handleToggleSign,
     ]
   );
 
+  const handlePressKey = useCallback(
+    (index: number) => {
+      setSelectedIndex(index);
+      executeKeyAt(index);
+    },
+    [executeKeyAt]
+  );
+
   const handleConfirmSelected = useCallback(() => {
-    handlePressKey(selectedIndex);
-  }, [handlePressKey, selectedIndex]);
+    executeKeyAt(selectedIndex);
+  }, [executeKeyAt, selectedIndex]);
 
   const getCurrentNumeric = useCallback((): number | null => {
     if (!expression) return 0;
@@ -509,7 +494,7 @@ export default function App() {
     setIsResultFinal(false);
     setExpression(next);
     recomputePreview(next);
-    setActiveTab('basic');
+    setActiveView('calc');
   }, [expression, hasMemory, isResultFinal, memoryValue, recomputePreview, triggerHaptic]);
 
   const handleMemoryAdd = useCallback(() => {
@@ -535,7 +520,7 @@ export default function App() {
       setIsResultFinal(false);
       setExpression(next);
       recomputePreview(next);
-      setActiveTab('basic');
+      setActiveView('calc');
     },
     [expression, isResultFinal, recomputePreview, triggerHaptic]
   );
@@ -546,7 +531,7 @@ export default function App() {
       setIsResultFinal(false);
       setExpression(exprStr);
       recomputePreview(exprStr);
-      setActiveTab('basic');
+      setActiveView('calc');
     },
     [recomputePreview, triggerHaptic]
   );
@@ -563,7 +548,7 @@ export default function App() {
         setAngleMode(mode);
       }
       setPage('simulator');
-      setActiveTab('basic');
+      setActiveView('calc');
       setExpression(expr);
       setIsResultFinal(false);
       const res = evaluateExpression(expr, targetMode);
@@ -579,7 +564,7 @@ export default function App() {
     [angleMode, triggerHaptic]
   );
 
-  // Keyboard support + Arrow keys to test Digital Crown cursor navigation
+  // Keyboard support + Arrow keys to test vertical scroll crown navigation
   useEffect(() => {
     if (page !== 'simulator') return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -587,10 +572,10 @@ export default function App() {
       const target = e.target as HTMLElement | null;
       if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) return;
 
-      if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowRight') {
         e.preventDefault();
         handleCrownStep(1);
-      } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+      } else if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') {
         e.preventDefault();
         handleCrownStep(-1);
       } else if (e.key === ' ') {
@@ -709,7 +694,7 @@ export default function App() {
                       Xiaomi Watch S5 · Симулатор
                     </h1>
                     <p className="text-xs text-slate-400 font-mono tabular-nums mt-0.5">
-                      466 × 466 px AMOLED · Xiaomi Vela OS · com.custom.s5calc
+                      466 × 466 px AMOLED · Native &lt;scroll&gt; Crown · com.custom.s5calc
                     </p>
                   </div>
 
@@ -755,12 +740,13 @@ export default function App() {
                 </div>
 
                 <WatchSimulator
-                  activeTab={activeTab}
+                  activeView={activeView}
                   selectedIndex={selectedIndex}
-                  crownDebug={crownDebug}
-                  onSwitchTab={handleSwitchTab}
-                  onToggleSciMode={handleToggleSciMode}
+                  scrollDebug={scrollDebug}
+                  onSetView={setActiveView}
+                  onSelectIndexFromScroll={handleSelectIndexFromScroll}
                   onCrownStep={handleCrownStep}
+                  onJumpToIndex={handleJumpToIndex}
                   onConfirmSelected={handleConfirmSelected}
                   onPressKey={handlePressKey}
                   expression={expression}
@@ -775,6 +761,7 @@ export default function App() {
                   showSafeZone={showSafeZone}
                   scale={scale}
                   hapticPulseKey={hapticPulseKey}
+                  programmaticScrollSignal={programmaticScrollSignal}
                   onPickConstant={handlePickConstant}
                   onToggleAngleMode={handleToggleAngleMode}
                   onToggleHaptics={handleToggleHaptics}
@@ -789,17 +776,17 @@ export default function App() {
                 />
 
                 <p className="text-xs text-slate-400 mt-7 text-center max-w-lg">
-                  Въртенето (скрол или стрелки ←/→) само мести курсора по 44-те бутона. Натискането на дисплея, бутона OK, короната или Space въвежда маркирания бутон.
+                  Скролвайте списъка (или с короната / стрелките ↑↓), за да местите активния бутон през 39-те клавиша (0–9, оператори, log, ln, sin, cos, √). Кликнете горния 150px дисплей или Space, за да въведете избрания бутон.
                 </p>
               </section>
 
               {/* RIGHT ENGINEERING INSPECTOR PANEL */}
               <aside className="flex flex-col gap-5">
-                {/* Digital Crown Cursor Test Controls */}
+                {/* Digital Crown Scroll Controls */}
                 <div className="bg-[#11151E] border border-[#1E2533] rounded-xl p-5">
                   <div className="flex items-center justify-between mb-3">
                     <h2 className="text-sm font-semibold text-white">
-                      Дигитална корона (Курсор)
+                      Native &lt;scroll&gt; Корона
                     </h2>
                     <span className="font-mono text-xs tabular-nums text-sky-400">
                       #{selectedIndex + 1} / {CROWN_KEYS.length} · {selectedLabel}
@@ -829,7 +816,30 @@ export default function App() {
                       className="px-3 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-black text-xs font-semibold flex items-center justify-center gap-1 cursor-pointer transition-colors"
                     >
                       <CornerDownLeft className="w-3.5 h-3.5" />
-                      <span>OK ({selectedLabel})</span>
+                      <span>Въведи ({selectedLabel})</span>
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2 mt-2.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActiveView('calc');
+                        handleJumpToIndex(0);
+                      }}
+                      className="px-3 py-1.5 rounded-lg bg-[#141925] hover:bg-[#1C2334] border border-[#232D40] text-xs font-mono text-slate-300 cursor-pointer"
+                    >
+                      Скочи до 0–9
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActiveView('calc');
+                        handleJumpToIndex(SCI_START_INDEX);
+                      }}
+                      className="px-3 py-1.5 rounded-lg bg-[#112433] hover:bg-[#183347] border border-[#214561] text-xs font-mono text-sky-300 cursor-pointer"
+                    >
+                      Скочи до Sci/log
                     </button>
                   </div>
 
