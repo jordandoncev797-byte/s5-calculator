@@ -1,0 +1,10 @@
+<script>
+export default {
+  onCreate() {
+    console.info('S5 SciCalc Vela Quick App created')
+  },
+  onDestroy() {
+    console.info('S5 SciCalc Vela Quick App destroyed')
+  }
+}
+</script>

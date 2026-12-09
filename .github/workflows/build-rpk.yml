@@ -1,0 +1,94 @@
+name: Build Xiaomi Watch S5 Vela RPK
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+    inputs:
+      build_type:
+        description: 'Тип на компилацията (release или debug)'
+        required: true
+        default: 'release'
+        type: choice
+        options:
+          - release
+          - debug
+
+jobs:
+  build-rpk:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: vela-app
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 18
+        uses: actions/setup-node@v4
+        with:
+          node-version: '18'
+
+      - name: Install Vela / Quick App Toolkit
+        run: |
+          if npm install --no-audit --no-fund; then
+            echo "Installed dependencies from default npm registry."
+          elif npm install --registry=https://registry.npmmirror.com --no-audit --no-fund; then
+            echo "Installed aiot-toolkit via npmmirror."
+          else
+            echo "Falling back to hap-toolkit for Quick App .rpk compilation..."
+            npm install --no-save hap-toolkit --no-audit --no-fund
+          fi
+
+      - name: Generate OpenSSL Signing Certificates (if missing)
+        run: |
+          mkdir -p sign/debug sign/release
+
+          if [ ! -f sign/debug/private.pem ] || [ ! -f sign/debug/certificate.pem ]; then
+            echo "Generating debug OpenSSL signing certificates..."
+            openssl req -newkey rsa:2048 -nodes \
+              -keyout sign/debug/private.pem \
+              -x509 -days 3650 \
+              -out sign/debug/certificate.pem \
+              -subj "/C=BG/ST=Sofia/L=Sofia/O=S5SciCalc/OU=VelaDebug/CN=com.custom.s5calc"
+          fi
+
+          if [ ! -f sign/release/private.pem ] || [ ! -f sign/release/certificate.pem ]; then
+            echo "Generating release OpenSSL signing certificates..."
+            openssl req -newkey rsa:2048 -nodes \
+              -keyout sign/release/private.pem \
+              -x509 -days 3650 \
+              -out sign/release/certificate.pem \
+              -subj "/C=BG/ST=Sofia/L=Sofia/O=S5SciCalc/OU=VelaRelease/CN=com.custom.s5calc"
+          fi
+
+      - name: Compile Xiaomi Vela Quick App (.rpk)
+        env:
+          BUILD_TYPE: ${{ github.event.inputs.build_type || 'release' }}
+        run: |
+          if [ -x "./node_modules/.bin/aiot" ]; then
+            if [ "$BUILD_TYPE" = "debug" ]; then
+              npx aiot build
+            else
+              npx aiot release
+            fi
+          elif [ -x "./node_modules/.bin/hap" ]; then
+            if [ "$BUILD_TYPE" = "debug" ]; then
+              npx hap build
+            else
+              npx hap release
+            fi
+          else
+            echo "Error: Neither aiot-toolkit nor hap-toolkit CLI found."
+            exit 1
+          fi
+          ls -la dist/
+
+      - name: Upload .rpk Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: xiaomi-watch-s5-scicalc-rpk
+          path: vela-app/dist/*.rpk
+          if-no-files-found: error
+          retention-days: 30

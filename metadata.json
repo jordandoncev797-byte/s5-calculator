@@ -1,0 +1,6 @@
+{
+  "name": "Xiaomi Watch S5 SciCalc",
+  "description": "Научен калкулатор за Xiaomi Watch S5 (Xiaomi Vela OS Quick App .rpk) с интерактивен 466x466 px кръгъл AMOLED симулатор и собствен Shunting-Yard математически енджин.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

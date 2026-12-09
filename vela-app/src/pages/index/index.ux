@@ -1,0 +1,1213 @@
+<template>
+  <div class="watch-root" @touchstart="onTouchStart" @touchend="onTouchEnd">
+    <!-- Top Status Bar (Safe Zone y: 20..48, w: 196px) -->
+    <div class="status-bar">
+      <div class="status-angle" onclick="toggleAngleMode">
+        <text class="status-angle-txt">{{angleMode}}</text>
+      </div>
+      <div class="status-mem" if="{{hasMemory}}">
+        <text class="status-mem-txt">M</text>
+      </div>
+      <div class="status-vib" onclick="toggleHaptics">
+        <text class="status-vib-txt {{hapticsEnabled ? 'vib-on' : 'vib-off'}}">{{hapticsEnabled ? 'ВИБ' : 'ТИХ'}}</text>
+      </div>
+    </div>
+
+    <!-- Display Zone (Safe Zone y: 50..130) -->
+    <div class="display-area">
+      <div class="expr-row">
+        <text class="expr-txt" style="font-size: {{exprFontSize}}px;">{{expression || '0'}}</text>
+      </div>
+      <div class="result-row">
+        <text
+          class="result-txt {{errorText ? 'result-err' : (isResultFinal ? 'result-final' : 'result-live')}}"
+          style="font-size: {{resultFontSize}}px;"
+        >{{errorText ? errorText : (displayPreview || ' ')}}</text>
+      </div>
+    </div>
+
+    <!-- Mode Switcher Tabs (Safe Zone y: 132..166, w: 376px) -->
+    <div class="tab-bar">
+      <input
+        type="button"
+        class="tab-btn {{activeTab === 'basic' ? 'tab-active' : ''}}"
+        value="123"
+        onclick="switchTab('basic')"
+      />
+      <input
+        type="button"
+        class="tab-btn {{activeTab === 'sci' ? 'tab-active' : ''}}"
+        value="f(x)"
+        onclick="switchTab('sci')"
+      />
+      <input
+        type="button"
+        class="tab-btn {{activeTab === 'history' ? 'tab-active' : ''}}"
+        value="M/Ист"
+        onclick="switchTab('history')"
+      />
+      <input
+        type="button"
+        class="tab-btn {{activeTab === 'constants' ? 'tab-active' : ''}}"
+        value="Конст"
+        onclick="switchTab('constants')"
+      />
+    </div>
+
+    <!-- TAB 1: BASIC KEYPAD (Tapered rows for 466px round bezel) -->
+    <div class="keypad" if="{{activeTab === 'basic'}}">
+      <div class="row row-1">
+        <input type="button" class="btn btn-b5 btn-ac" value="AC" onclick="onClearAll" />
+        <input type="button" class="btn btn-b5 btn-util" value="⌫" onclick="onBackspace" />
+        <input type="button" class="btn btn-b5 btn-util" value="( )" onclick="onSmartParen" />
+        <input type="button" class="btn btn-b5 btn-util" value="%" onclick="onAppend('%')" />
+        <input type="button" class="btn btn-b5 btn-op" value="÷" onclick="onOperator('÷')" />
+      </div>
+      <div class="row row-2">
+        <input type="button" class="btn btn-b4-2 btn-num" value="7" onclick="onDigit('7')" />
+        <input type="button" class="btn btn-b4-2 btn-num" value="8" onclick="onDigit('8')" />
+        <input type="button" class="btn btn-b4-2 btn-num" value="9" onclick="onDigit('9')" />
+        <input type="button" class="btn btn-b4-2 btn-op" value="×" onclick="onOperator('×')" />
+      </div>
+      <div class="row row-3">
+        <input type="button" class="btn btn-b4-3 btn-num" value="4" onclick="onDigit('4')" />
+        <input type="button" class="btn btn-b4-3 btn-num" value="5" onclick="onDigit('5')" />
+        <input type="button" class="btn btn-b4-3 btn-num" value="6" onclick="onDigit('6')" />
+        <input type="button" class="btn btn-b4-3 btn-op" value="-" onclick="onOperator('-')" />
+      </div>
+      <div class="row row-4">
+        <input type="button" class="btn btn-b4-4 btn-num" value="1" onclick="onDigit('1')" />
+        <input type="button" class="btn btn-b4-4 btn-num" value="2" onclick="onDigit('2')" />
+        <input type="button" class="btn btn-b4-4 btn-num" value="3" onclick="onDigit('3')" />
+        <input type="button" class="btn btn-b4-4 btn-op" value="+" onclick="onOperator('+')" />
+      </div>
+      <div class="row row-5">
+        <input type="button" class="btn btn-b4-5 btn-util" value="±" onclick="onToggleSign" />
+        <input type="button" class="btn btn-b4-5 btn-num" value="0" onclick="onDigit('0')" />
+        <input type="button" class="btn btn-b4-5 btn-num" value="." onclick="onDecimal" />
+        <input type="button" class="btn btn-b4-5-eq btn-eq" value="=" onclick="onEvaluate" />
+      </div>
+    </div>
+
+    <!-- TAB 2: SCIENTIFIC KEYPAD -->
+    <div class="keypad" if="{{activeTab === 'sci'}}">
+      <div class="row row-1">
+        <input type="button" class="btn btn-s5-1 btn-sci" value="sin" onclick="onFunction('sin(')" />
+        <input type="button" class="btn btn-s5-1 btn-sci" value="cos" onclick="onFunction('cos(')" />
+        <input type="button" class="btn btn-s5-1 btn-sci" value="tan" onclick="onFunction('tan(')" />
+        <input type="button" class="btn btn-s5-1 btn-mode" value="{{angleMode}}" onclick="toggleAngleMode" />
+        <input type="button" class="btn btn-s5-1 btn-util" value="⌫" onclick="onBackspace" />
+      </div>
+      <div class="row row-2">
+        <input type="button" class="btn btn-s5-2 btn-sci" value="asin" onclick="onFunction('asin(')" />
+        <input type="button" class="btn btn-s5-2 btn-sci" value="acos" onclick="onFunction('acos(')" />
+        <input type="button" class="btn btn-s5-2 btn-sci" value="atan" onclick="onFunction('atan(')" />
+        <input type="button" class="btn btn-s5-2 btn-sci" value="ln" onclick="onFunction('ln(')" />
+        <input type="button" class="btn btn-s5-2 btn-sci" value="log" onclick="onFunction('log(')" />
+      </div>
+      <div class="row row-3">
+        <input type="button" class="btn btn-s5-3 btn-sci" value="x^y" onclick="onOperator('^')" />
+        <input type="button" class="btn btn-s5-3 btn-sci" value="x²" onclick="onSquare" />
+        <input type="button" class="btn btn-s5-3 btn-sci" value="√" onclick="onFunction('√(')" />
+        <input type="button" class="btn btn-s5-3 btn-sci" value="1/x" onclick="onReciprocal" />
+        <input type="button" class="btn btn-s5-3 btn-sci" value="n!" onclick="onAppend('!')" />
+      </div>
+      <div class="row row-4">
+        <input type="button" class="btn btn-s5-4 btn-sci" value="|x|" onclick="onFunction('abs(')" />
+        <input type="button" class="btn btn-s5-4 btn-const" value="π" onclick="onInsertConstant('π')" />
+        <input type="button" class="btn btn-s5-4 btn-const" value="e" onclick="onInsertConstant('e')" />
+        <input type="button" class="btn btn-s5-4 btn-sci" value="EE" onclick="onInsertEE" />
+        <input type="button" class="btn btn-s5-4 btn-util" value="(" onclick="onAppend('(')" />
+      </div>
+      <div class="row row-5">
+        <input type="button" class="btn btn-s3-5 btn-util" value=")" onclick="onAppend(')')" />
+        <input type="button" class="btn btn-s3-5 btn-ac" value="AC" onclick="onClearAll" />
+        <input type="button" class="btn btn-s3-5-eq btn-eq" value="=" onclick="onEvaluate" />
+      </div>
+    </div>
+
+    <!-- TAB 3: MEMORY & HISTORY -->
+    <div class="panel-box" if="{{activeTab === 'history'}}">
+      <div class="mem-row">
+        <input type="button" class="btn btn-mem btn-ac" value="MC" onclick="onMemoryClear" />
+        <input type="button" class="btn btn-mem btn-const" value="MR" onclick="onMemoryRecall" />
+        <input type="button" class="btn btn-mem btn-op" value="M+" onclick="onMemoryAdd" />
+        <input type="button" class="btn btn-mem btn-op" value="M-" onclick="onMemorySub" />
+      </div>
+
+      <div class="mem-info-row">
+        <text class="mem-val-txt">M = {{memoryDisplay}}</text>
+        <input
+          type="button"
+          class="btn-clear-hist"
+          value="Изчисти"
+          if="{{history.length > 0}}"
+          onclick="onClearHistory"
+        />
+      </div>
+
+      <div class="empty-box" if="{{history.length === 0}}">
+        <text class="empty-txt">Няма запазена история</text>
+        <text class="empty-sub">Последните 30 сметки се пазят тук</text>
+      </div>
+
+      <list class="scroll-list" if="{{history.length > 0}}">
+        <list-item type="hist-item" class="hist-card" for="{{history}}">
+          <div class="hist-main" onclick="useHistoryResult($item.result)">
+            <text class="hist-expr">{{$item.expr}}</text>
+            <text class="hist-res">= {{$item.result}}</text>
+          </div>
+          <input
+            type="button"
+            class="hist-expr-btn"
+            value="Израз"
+            onclick="useHistoryExpr($item.expr)"
+          />
+        </list-item>
+      </list>
+    </div>
+
+    <!-- TAB 4: PHYSICAL CONSTANTS & HAPTICS -->
+    <div class="panel-box" if="{{activeTab === 'constants'}}">
+      <div class="settings-row">
+        <input
+          type="button"
+          class="btn-setting {{hapticsEnabled ? 'btn-setting-on' : ''}}"
+          value="{{hapticsEnabled ? 'Вибрация: ВКЛ' : 'Вибрация: ИЗКЛ'}}"
+          onclick="toggleHaptics"
+        />
+        <input
+          type="button"
+          class="btn-setting"
+          value="Ъгъл: {{angleMode}}"
+          onclick="toggleAngleMode"
+        />
+      </div>
+
+      <list class="scroll-list-const">
+        <list-item type="const-item" class="const-card" for="{{constantsList}}" onclick="onPickConstant($item.insertToken)">
+          <div class="const-left">
+            <text class="const-sym">{{$item.symbol}}</text>
+          </div>
+          <div class="const-mid">
+            <text class="const-name">{{$item.nameBg}}</text>
+            <text class="const-val">{{$item.displayValue}} {{$item.unit}}</text>
+          </div>
+        </list-item>
+      </list>
+    </div>
+  </div>
+</template>
+
+<script>
+import storage from '@system.storage'
+import vibrator from '@system.vibrator'
+import {
+  evaluateExpression,
+  formatResult,
+  getSmartParenthesis,
+  deleteLastToken,
+  toggleSign
+} from '../../common/mathEngine.js'
+import { PHYSICAL_CONSTANTS } from '../../common/constants.js'
+
+const TABS = ['basic', 'sci', 'history', 'constants']
+const STORAGE_HISTORY = 's5calc_history_v1'
+const STORAGE_MEMORY = 's5calc_memory_v1'
+const STORAGE_SETTINGS = 's5calc_settings_v1'
+const MAX_HISTORY = 30
+
+export default {
+  private: {
+    activeTab: 'basic',
+    expression: '',
+    displayPreview: '',
+    errorText: '',
+    isResultFinal: false,
+    angleMode: 'DEG',
+    hapticsEnabled: true,
+    memoryValue: 0,
+    hasMemory: false,
+    memoryDisplay: '0',
+    history: [],
+    constantsList: PHYSICAL_CONSTANTS,
+    exprFontSize: 28,
+    resultFontSize: 38,
+    touchStartX: 0,
+    touchStartY: 0
+  },
+
+  onInit() {
+    this.loadPersistedState()
+    this.updateFontSizes()
+  },
+
+  vibrate() {
+    if (!this.hapticsEnabled) return
+    try {
+      vibrator.vibrate({ mode: 'short' })
+    } catch (e) {
+      // Ignore on environments without hardware vibrator
+    }
+  },
+
+  loadPersistedState() {
+    const self = this
+    storage.get({
+      key: STORAGE_HISTORY,
+      success: function (data) {
+        if (data) {
+          try {
+            const parsed = JSON.parse(data)
+            if (Array.isArray(parsed)) {
+              self.history = parsed.slice(0, MAX_HISTORY)
+            }
+          } catch (e) {}
+        }
+      }
+    })
+
+    storage.get({
+      key: STORAGE_MEMORY,
+      success: function (data) {
+        if (data) {
+          try {
+            const parsed = JSON.parse(data)
+            if (parsed && typeof parsed.value === 'number') {
+              self.memoryValue = parsed.value
+              self.hasMemory = Boolean(parsed.hasMemory)
+              self.memoryDisplay = formatResult(parsed.value)
+            }
+          } catch (e) {}
+        }
+      }
+    })
+
+    storage.get({
+      key: STORAGE_SETTINGS,
+      success: function (data) {
+        if (data) {
+          try {
+            const parsed = JSON.parse(data)
+            if (parsed.angleMode === 'DEG' || parsed.angleMode === 'RAD') {
+              self.angleMode = parsed.angleMode
+            }
+            if (typeof parsed.hapticsEnabled === 'boolean') {
+              self.hapticsEnabled = parsed.hapticsEnabled
+            }
+          } catch (e) {}
+        }
+      }
+    })
+  },
+
+  saveHistory() {
+    storage.set({
+      key: STORAGE_HISTORY,
+      value: JSON.stringify(this.history.slice(0, MAX_HISTORY))
+    })
+  },
+
+  saveMemory() {
+    storage.set({
+      key: STORAGE_MEMORY,
+      value: JSON.stringify({
+        value: this.memoryValue,
+        hasMemory: this.hasMemory
+      })
+    })
+  },
+
+  saveSettings() {
+    storage.set({
+      key: STORAGE_SETTINGS,
+      value: JSON.stringify({
+        angleMode: this.angleMode,
+        hapticsEnabled: this.hapticsEnabled
+      })
+    })
+  },
+
+  onTouchStart(evt) {
+    if (evt && evt.touches && evt.touches.length > 0) {
+      this.touchStartX = evt.touches[0].clientX
+      this.touchStartY = evt.touches[0].clientY
+    }
+  },
+
+  onTouchEnd(evt) {
+    if (!evt || !evt.changedTouches || evt.changedTouches.length === 0) return
+    const dx = evt.changedTouches[0].clientX - this.touchStartX
+    const dy = evt.changedTouches[0].clientY - this.touchStartY
+    if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+      const idx = TABS.indexOf(this.activeTab)
+      if (dx < 0 && idx < TABS.length - 1) {
+        this.switchTab(TABS[idx + 1])
+      } else if (dx > 0 && idx > 0) {
+        this.switchTab(TABS[idx - 1])
+      }
+    }
+  },
+
+  switchTab(tab) {
+    this.vibrate()
+    this.activeTab = tab
+  },
+
+  toggleAngleMode() {
+    this.vibrate()
+    this.angleMode = this.angleMode === 'DEG' ? 'RAD' : 'DEG'
+    this.saveSettings()
+    this.recomputeLivePreview()
+  },
+
+  toggleHaptics() {
+    this.hapticsEnabled = !this.hapticsEnabled
+    if (this.hapticsEnabled) {
+      this.vibrate()
+    }
+    this.saveSettings()
+  },
+
+  updateFontSizes() {
+    const exprLen = (this.expression || '0').length
+    if (exprLen > 24) this.exprFontSize = 18
+    else if (exprLen > 16) this.exprFontSize = 22
+    else this.exprFontSize = 27
+
+    const resText = this.errorText || this.displayPreview || ''
+    const resLen = resText.length
+    if (this.errorText) {
+      this.resultFontSize = resLen > 18 ? 19 : 22
+    } else if (resLen > 16) {
+      this.resultFontSize = 22
+    } else if (resLen > 11) {
+      this.resultFontSize = 28
+    } else {
+      this.resultFontSize = 36
+    }
+  },
+
+  recomputeLivePreview() {
+    this.errorText = ''
+    if (!this.expression) {
+      this.displayPreview = ''
+      this.updateFontSizes()
+      return
+    }
+    const res = evaluateExpression(this.expression, this.angleMode)
+    if (res.ok) {
+      this.displayPreview = res.formatted
+    } else {
+      this.displayPreview = ''
+    }
+    this.updateFontSizes()
+  },
+
+  onDigit(d) {
+    this.vibrate()
+    if (this.isResultFinal) {
+      this.expression = d
+      this.isResultFinal = false
+    } else {
+      this.expression = this.expression + d
+    }
+    this.recomputeLivePreview()
+  },
+
+  onDecimal() {
+    this.vibrate()
+    if (this.isResultFinal) {
+      this.expression = '0.'
+      this.isResultFinal = false
+      this.recomputeLivePreview()
+      return
+    }
+    const match = this.expression.match(/(\d*\.?\d*)$/)
+    const currentNum = match ? match[0] : ''
+    if (currentNum.indexOf('.') !== -1) return
+    if (!currentNum) {
+      this.expression = this.expression + '0.'
+    } else {
+      this.expression = this.expression + '.'
+    }
+    this.recomputeLivePreview()
+  },
+
+  onOperator(op) {
+    this.vibrate()
+    this.errorText = ''
+    if (this.isResultFinal) {
+      this.isResultFinal = false
+    }
+    if (!this.expression) {
+      if (op === '-') {
+        this.expression = '-'
+      }
+      this.updateFontSizes()
+      return
+    }
+    const last = this.expression.charAt(this.expression.length - 1)
+    if (last === 'E' && (op === '+' || op === '-')) {
+      this.expression = this.expression + op
+      this.updateFontSizes()
+      return
+    }
+    if (/[+\-×÷^]/.test(last)) {
+      if (op === '-' && (last === '×' || last === '÷' || last === '^')) {
+        this.expression = this.expression + '-'
+      } else {
+        this.expression = this.expression.slice(0, this.expression.length - 1) + op
+      }
+    } else {
+      this.expression = this.expression + op
+    }
+    this.recomputeLivePreview()
+  },
+
+  onAppend(token) {
+    this.vibrate()
+    if (this.isResultFinal) {
+      this.isResultFinal = false
+    }
+    this.expression = this.expression + token
+    this.recomputeLivePreview()
+  },
+
+  onFunction(fnToken) {
+    this.vibrate()
+    if (this.isResultFinal) {
+      this.expression = fnToken + this.expression + ')'
+      this.isResultFinal = false
+    } else {
+      this.expression = this.expression + fnToken
+    }
+    this.recomputeLivePreview()
+  },
+
+  onInsertConstant(symbol) {
+    this.vibrate()
+    if (this.isResultFinal) {
+      this.expression = symbol
+      this.isResultFinal = false
+    } else {
+      this.expression = this.expression + symbol
+    }
+    this.recomputeLivePreview()
+  },
+
+  onPickConstant(symbol) {
+    this.onInsertConstant(symbol)
+    this.activeTab = 'basic'
+  },
+
+  onInsertEE() {
+    this.vibrate()
+    if (this.isResultFinal) {
+      this.isResultFinal = false
+    }
+    if (!this.expression || !/\d$/.test(this.expression)) {
+      this.expression = this.expression + '1E'
+    } else {
+      this.expression = this.expression + 'E'
+    }
+    this.updateFontSizes()
+  },
+
+  onSquare() {
+    this.vibrate()
+    if (!this.expression) return
+    this.isResultFinal = false
+    this.expression = this.expression + '^2'
+    this.recomputeLivePreview()
+  },
+
+  onReciprocal() {
+    this.vibrate()
+    if (!this.expression) {
+      this.expression = '1÷('
+    } else {
+      this.isResultFinal = false
+      this.expression = '1÷(' + this.expression + ')'
+    }
+    this.recomputeLivePreview()
+  },
+
+  onSmartParen() {
+    this.vibrate()
+    if (this.isResultFinal) {
+      this.expression = '(' + this.expression + ')'
+      this.isResultFinal = false
+    } else {
+      this.expression = this.expression + getSmartParenthesis(this.expression)
+    }
+    this.recomputeLivePreview()
+  },
+
+  onToggleSign() {
+    this.vibrate()
+    this.isResultFinal = false
+    this.expression = toggleSign(this.expression)
+    this.recomputeLivePreview()
+  },
+
+  onBackspace() {
+    this.vibrate()
+    this.isResultFinal = false
+    this.errorText = ''
+    this.expression = deleteLastToken(this.expression)
+    this.recomputeLivePreview()
+  },
+
+  onClearAll() {
+    this.vibrate()
+    this.expression = ''
+    this.displayPreview = ''
+    this.errorText = ''
+    this.isResultFinal = false
+    this.updateFontSizes()
+  },
+
+  onEvaluate() {
+    this.vibrate()
+    if (!this.expression) return
+    const res = evaluateExpression(this.expression, this.angleMode)
+    if (!res.ok) {
+      this.errorText = res.error || 'Грешка'
+      this.isResultFinal = false
+      this.updateFontSizes()
+      return
+    }
+    const entry = {
+      expr: this.expression,
+      result: res.formatted,
+      ts: Date.now()
+    }
+    this.history = [entry].concat(this.history).slice(0, MAX_HISTORY)
+    this.saveHistory()
+    this.expression = res.formatted
+    this.displayPreview = res.formatted
+    this.errorText = ''
+    this.isResultFinal = true
+    this.updateFontSizes()
+  },
+
+  getCurrentNumericValue() {
+    if (!this.expression) return 0
+    const res = evaluateExpression(this.expression, this.angleMode)
+    return res.ok ? res.value : null
+  },
+
+  onMemoryClear() {
+    this.vibrate()
+    this.memoryValue = 0
+    this.hasMemory = false
+    this.memoryDisplay = '0'
+    this.saveMemory()
+  },
+
+  onMemoryRecall() {
+    this.vibrate()
+    if (!this.hasMemory) return
+    const valStr = formatResult(this.memoryValue)
+    if (this.isResultFinal || !this.expression) {
+      this.expression = valStr
+      this.isResultFinal = false
+    } else {
+      this.expression = this.expression + valStr
+    }
+    this.recomputeLivePreview()
+    this.activeTab = 'basic'
+  },
+
+  onMemoryAdd() {
+    this.vibrate()
+    const val = this.getCurrentNumericValue()
+    if (val === null) return
+    this.memoryValue = this.memoryValue + val
+    this.hasMemory = true
+    this.memoryDisplay = formatResult(this.memoryValue)
+    this.saveMemory()
+  },
+
+  onMemorySub() {
+    this.vibrate()
+    const val = this.getCurrentNumericValue()
+    if (val === null) return
+    this.memoryValue = this.memoryValue - val
+    this.hasMemory = true
+    this.memoryDisplay = formatResult(this.memoryValue)
+    this.saveMemory()
+  },
+
+  useHistoryResult(resultStr) {
+    this.vibrate()
+    if (this.isResultFinal || !this.expression) {
+      this.expression = resultStr
+    } else {
+      this.expression = this.expression + resultStr
+    }
+    this.isResultFinal = false
+    this.recomputeLivePreview()
+    this.activeTab = 'basic'
+  },
+
+  useHistoryExpr(exprStr) {
+    this.vibrate()
+    this.expression = exprStr
+    this.isResultFinal = false
+    this.recomputeLivePreview()
+    this.activeTab = 'basic'
+  },
+
+  onClearHistory() {
+    this.vibrate()
+    this.history = []
+    this.saveHistory()
+  }
+}
+</script>
+
+<style>
+.watch-root {
+  width: 466px;
+  height: 466px;
+  background-color: #000000;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding-top: 20px;
+}
+
+.status-bar {
+  width: 196px;
+  height: 26px;
+  display: flex;
+  flex-direction: row;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 4px;
+}
+
+.status-angle {
+  width: 58px;
+  height: 24px;
+  border-radius: 12px;
+  background-color: #161b26;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
+.status-angle-txt {
+  color: #38bdf8;
+  font-size: 14px;
+  font-weight: bold;
+}
+
+.status-mem {
+  width: 30px;
+  height: 24px;
+  border-radius: 12px;
+  background-color: #3b2808;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
+.status-mem-txt {
+  color: #fbbf24;
+  font-size: 14px;
+  font-weight: bold;
+}
+
+.status-vib {
+  width: 58px;
+  height: 24px;
+  border-radius: 12px;
+  background-color: #161b26;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
+.status-vib-txt {
+  font-size: 13px;
+  font-weight: bold;
+}
+
+.vib-on {
+  color: #34d399;
+}
+
+.vib-off {
+  color: #64748b;
+}
+
+.display-area {
+  width: 344px;
+  height: 78px;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: flex-end;
+  padding-left: 8px;
+  padding-right: 8px;
+  margin-bottom: 6px;
+}
+
+.expr-row {
+  width: 320px;
+  height: 32px;
+  display: flex;
+  flex-direction: row;
+  justify-content: flex-end;
+  align-items: center;
+}
+
+.expr-txt {
+  color: #e2e8f0;
+  text-align: right;
+  lines: 1;
+  text-overflow: ellipsis;
+}
+
+.result-row {
+  width: 336px;
+  height: 44px;
+  display: flex;
+  flex-direction: row;
+  justify-content: flex-end;
+  align-items: center;
+}
+
+.result-txt {
+  text-align: right;
+  font-weight: bold;
+  lines: 1;
+  text-overflow: ellipsis;
+}
+
+.result-final {
+  color: #ffffff;
+}
+
+.result-live {
+  color: #94a3b8;
+}
+
+.result-err {
+  color: #f87171;
+}
+
+.tab-bar {
+  width: 372px;
+  height: 34px;
+  background-color: #12161f;
+  border-radius: 17px;
+  padding-left: 4px;
+  padding-right: 4px;
+  display: flex;
+  flex-direction: row;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+}
+
+.tab-btn {
+  width: 88px;
+  height: 28px;
+  border-radius: 14px;
+  background-color: transparent;
+  color: #94a3b8;
+  font-size: 15px;
+  font-weight: bold;
+  text-align: center;
+}
+
+.tab-active {
+  background-color: #f59e0b;
+  color: #000000;
+}
+
+.keypad {
+  width: 466px;
+  height: 248px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.row {
+  height: 44px;
+  display: flex;
+  flex-direction: row;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 5px;
+}
+
+.row-1 {
+  width: 404px;
+}
+
+.row-2 {
+  width: 412px;
+}
+
+.row-3 {
+  width: 388px;
+}
+
+.row-4 {
+  width: 340px;
+}
+
+.row-5 {
+  width: 252px;
+  margin-bottom: 0px;
+}
+
+.btn {
+  height: 44px;
+  border-radius: 22px;
+  font-weight: bold;
+  text-align: center;
+}
+
+.btn-b5 {
+  width: 75px;
+  font-size: 20px;
+}
+
+.btn-b4-2 {
+  width: 97px;
+  font-size: 24px;
+}
+
+.btn-b4-3 {
+  width: 91px;
+  font-size: 24px;
+}
+
+.btn-b4-4 {
+  width: 79px;
+  font-size: 24px;
+}
+
+.btn-b4-5 {
+  width: 57px;
+  font-size: 22px;
+}
+
+.btn-b4-5-eq {
+  width: 63px;
+  font-size: 26px;
+}
+
+.btn-s5-1 {
+  width: 75px;
+  font-size: 17px;
+}
+
+.btn-s5-2 {
+  width: 77px;
+  font-size: 16px;
+}
+
+.btn-s5-3 {
+  width: 72px;
+  font-size: 18px;
+}
+
+.btn-s5-4 {
+  width: 63px;
+  font-size: 18px;
+}
+
+.btn-s3-5 {
+  width: 76px;
+  font-size: 20px;
+}
+
+.btn-s3-5-eq {
+  width: 84px;
+  font-size: 24px;
+}
+
+.btn-num {
+  background-color: #1c212b;
+  color: #ffffff;
+}
+
+.btn-num:active {
+  background-color: #2f3848;
+}
+
+.btn-util {
+  background-color: #272f3d;
+  color: #e2e8f0;
+}
+
+.btn-util:active {
+  background-color: #3d485c;
+}
+
+.btn-op {
+  background-color: #d97706;
+  color: #ffffff;
+}
+
+.btn-op:active {
+  background-color: #f59e0b;
+}
+
+.btn-eq {
+  background-color: #f59e0b;
+  color: #000000;
+}
+
+.btn-eq:active {
+  background-color: #fbbf24;
+}
+
+.btn-ac {
+  background-color: #991b1b;
+  color: #fecaca;
+}
+
+.btn-ac:active {
+  background-color: #dc2626;
+}
+
+.btn-sci {
+  background-color: #112433;
+  color: #38bdf8;
+}
+
+.btn-sci:active {
+  background-color: #1a3a52;
+}
+
+.btn-mode {
+  background-color: #1e293b;
+  color: #fbbf24;
+}
+
+.btn-const {
+  background-color: #1d263b;
+  color: #a5f3fc;
+}
+
+.btn-const:active {
+  background-color: #2c3a57;
+}
+
+.panel-box {
+  width: 396px;
+  height: 246px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.mem-row {
+  width: 396px;
+  height: 40px;
+  display: flex;
+  flex-direction: row;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 6px;
+}
+
+.btn-mem {
+  width: 93px;
+  height: 40px;
+  border-radius: 20px;
+  font-size: 18px;
+}
+
+.mem-info-row {
+  width: 356px;
+  height: 30px;
+  display: flex;
+  flex-direction: row;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 6px;
+}
+
+.mem-val-txt {
+  color: #fbbf24;
+  font-size: 16px;
+  font-weight: bold;
+  lines: 1;
+  text-overflow: ellipsis;
+}
+
+.btn-clear-hist {
+  width: 84px;
+  height: 28px;
+  border-radius: 14px;
+  background-color: #291418;
+  color: #f87171;
+  font-size: 14px;
+  font-weight: bold;
+}
+
+.empty-box {
+  width: 300px;
+  height: 140px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+}
+
+.empty-txt {
+  color: #94a3b8;
+  font-size: 18px;
+  margin-bottom: 6px;
+}
+
+.empty-sub {
+  color: #64748b;
+  font-size: 14px;
+}
+
+.scroll-list {
+  width: 344px;
+  height: 158px;
+}
+
+.hist-card {
+  width: 344px;
+  height: 54px;
+  background-color: #12161f;
+  border-radius: 14px;
+  padding-left: 12px;
+  padding-right: 8px;
+  margin-bottom: 6px;
+  display: flex;
+  flex-direction: row;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.hist-main {
+  width: 244px;
+  height: 48px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.hist-expr {
+  color: #94a3b8;
+  font-size: 14px;
+  lines: 1;
+  text-overflow: ellipsis;
+}
+
+.hist-res {
+  color: #ffffff;
+  font-size: 18px;
+  font-weight: bold;
+  lines: 1;
+  text-overflow: ellipsis;
+}
+
+.hist-expr-btn {
+  width: 68px;
+  height: 32px;
+  border-radius: 16px;
+  background-color: #1e293b;
+  color: #38bdf8;
+  font-size: 13px;
+  font-weight: bold;
+}
+
+.settings-row {
+  width: 368px;
+  height: 38px;
+  display: flex;
+  flex-direction: row;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+}
+
+.btn-setting {
+  width: 178px;
+  height: 36px;
+  border-radius: 18px;
+  background-color: #171c26;
+  color: #cbd5e1;
+  font-size: 15px;
+  font-weight: bold;
+}
+
+.btn-setting-on {
+  background-color: #0f2922;
+  color: #34d399;
+}
+
+.scroll-list-const {
+  width: 348px;
+  height: 192px;
+}
+
+.const-card {
+  width: 348px;
+  height: 52px;
+  background-color: #12161f;
+  border-radius: 14px;
+  padding-left: 10px;
+  padding-right: 12px;
+  margin-bottom: 6px;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+}
+
+.const-left {
+  width: 48px;
+  height: 38px;
+  border-radius: 12px;
+  background-color: #1b2838;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  margin-right: 10px;
+}
+
+.const-sym {
+  color: #38bdf8;
+  font-size: 20px;
+  font-weight: bold;
+}
+
+.const-mid {
+  width: 266px;
+  height: 44px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.const-name {
+  color: #e2e8f0;
+  font-size: 15px;
+  font-weight: bold;
+  lines: 1;
+  text-overflow: ellipsis;
+}
+
+.const-val {
+  color: #fbbf24;
+  font-size: 14px;
+  lines: 1;
+  text-overflow: ellipsis;
+}
+</style>
