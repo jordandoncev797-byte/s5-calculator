@@ -940,17 +940,9 @@ export default {
   color: #ffffff;
 }
 
-.btn-num:active {
-  background-color: #2f3848;
-}
-
 .btn-util {
   background-color: #272f3d;
   color: #e2e8f0;
-}
-
-.btn-util:active {
-  background-color: #3d485c;
 }
 
 .btn-op {
@@ -958,17 +950,9 @@ export default {
   color: #ffffff;
 }
 
-.btn-op:active {
-  background-color: #f59e0b;
-}
-
 .btn-eq {
   background-color: #f59e0b;
   color: #000000;
-}
-
-.btn-eq:active {
-  background-color: #fbbf24;
 }
 
 .btn-ac {
@@ -976,17 +960,9 @@ export default {
   color: #fecaca;
 }
 
-.btn-ac:active {
-  background-color: #dc2626;
-}
-
 .btn-sci {
   background-color: #112433;
   color: #38bdf8;
-}
-
-.btn-sci:active {
-  background-color: #1a3a52;
 }
 
 .btn-mode {
@@ -997,10 +973,6 @@ export default {
 .btn-const {
   background-color: #1d263b;
   color: #a5f3fc;
-}
-
-.btn-const:active {
-  background-color: #2c3a57;
 }
 
 .panel-box {
